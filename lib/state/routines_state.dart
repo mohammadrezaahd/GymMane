@@ -641,6 +641,30 @@ mixin RoutinesState on FitCore, LibraryState {
   RoutineExerciseGroup? routineExerciseGroupFor(Routine routine, String slot) =>
       routine.exerciseGroups.where((group) => group.exerciseSlots.contains(slot)).firstOrNull;
 
+  /// Section assignment is visual-only and does not affect workout execution.
+  void setRoutineExerciseSection(String routineId, List<String> slots, String title) {
+    final routine = _routine(routineId);
+    if (routine == null) return;
+    final selected = slots.toSet();
+    if (selected.isEmpty) return;
+    for (final group in routine.exerciseGroups) {
+      if (group.exerciseSlots.any(selected.contains)) selected.addAll(group.exerciseSlots);
+    }
+    final members = routine.exerciseIds.where(selected.contains).toList();
+    if (members.isEmpty) return;
+    final first = routine.exerciseIds.indexWhere(selected.contains);
+    final remaining = routine.exerciseIds.where((slot) => !selected.contains(slot)).toList();
+    remaining.insertAll(first.clamp(0, remaining.length), members);
+    routine.exerciseIds..clear()..addAll(remaining);
+    final trimmed = title.trim();
+    final name = trimmed.length > 60 ? trimmed.substring(0, 60) : trimmed;
+    for (final slot in members) {
+      if (name.isEmpty) { routine.sections.remove(slot); } else { routine.sections[slot] = name; }
+    }
+    _persist();
+    notifyListeners();
+  }
+
   void createRoutineExerciseGroup(String routineId, List<String> slots, String title, int rounds) {
     final routine = _routine(routineId);
     if (routine == null) return;
@@ -721,6 +745,7 @@ mixin RoutinesState on FitCore, LibraryState {
     made.rest.addAll(source.rest);
     made.alts.addAll({for (final e in source.alts.entries) e.key: [...e.value]});
     made.exerciseNotes.addAll(source.exerciseNotes);
+    made.sections.addAll(source.sections);
     made.group = source.group;
     made.color = source.color;
     _persist();

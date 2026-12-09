@@ -333,6 +333,7 @@ class Routine {
       List<List<String>>? ladders,
       Map<String, List<String>>? alts,
       Map<String, String>? exerciseNotes,
+      Map<String, String>? sections,
       this.group = '',
       this.color = -1,
       this.archived = false})
@@ -344,7 +345,8 @@ class Routine {
         rest = rest ?? {},
         ladders = ladders ?? [],
         alts = alts ?? {},
-        exerciseNotes = exerciseNotes ?? {};
+        exerciseNotes = exerciseNotes ?? {},
+        sections = sections ?? {};
   final String id;
   String name;
   String group;
@@ -360,6 +362,8 @@ class Routine {
   final List<List<String>> ladders;
   final Map<String, List<String>> alts;
   final Map<String, String> exerciseNotes;
+  /// Display-only section assignment for each exercise slot.
+  final Map<String, String> sections;
 
   List<String> slotsOf(String exId) => [for (final s in exerciseIds) if (slotExercise(s) == exId) s];
 
@@ -392,6 +396,7 @@ class Routine {
     jumped.remove(slot);
     alts.remove(slot);
     exerciseNotes.remove(slot);
+    sections.remove(slot);
   }
 
   Map<String, dynamic> toJson() => {
@@ -402,6 +407,7 @@ class Routine {
         'ex': exerciseIds,
         if (exerciseGroups.isNotEmpty) 'eg': exerciseGroups.map((g) => g.toJson()).toList(),
         if (exerciseNotes.isNotEmpty) 'notes': exerciseNotes,
+        if (sections.isNotEmpty) 'sec': sections,
         if (rest.isNotEmpty) 'r': rest,
         if (sets.isNotEmpty) 's': sets,
         if (chained.isNotEmpty) 'c': chained.toList(),
@@ -471,6 +477,11 @@ class Routine {
         },
         exerciseNotes: {
           for (final e in ((j['notes'] as Map?) ?? const {}).entries)
+            if (e.key is String && e.value is String && (e.value as String).trim().isNotEmpty)
+              e.key as String: (e.value as String).trim(),
+        },
+        sections: {
+          for (final e in ((j['sec'] as Map?) ?? const {}).entries)
             if (e.key is String && e.value is String && (e.value as String).trim().isNotEmpty)
               e.key as String: (e.value as String).trim(),
         },

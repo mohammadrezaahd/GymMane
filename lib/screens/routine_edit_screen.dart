@@ -284,6 +284,12 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         const SizedBox(height: 24),
         Row(children: [
           Expanded(child: _label(gc, t.exercisesWithCount(count))),
+          if (routine.exerciseIds.isNotEmpty)
+            GhostButton(
+              label: 'Section',
+              icon: PhosphorIconsRegular.squaresFour,
+              onTap: () => _createExerciseSection(routine),
+            ),
           if (routine.exerciseIds.length >= 2)
             GhostButton(
               label: t.newGroup,
@@ -493,6 +499,69 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
     );
   }
 
+  Future<void> _createExerciseSection(Routine routine) async {
+    final title = TextEditingController();
+    final selected = <String>{};
+    await showAppSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) {
+        final gc = sheet.gc;
+        return StatefulBuilder(
+          builder: (context, update) => Container(
+            padding: sheetPad(sheet),
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.9),
+            decoration: sheetDecoration(gc),
+            child: SheetScroll(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetHandle(),
+                  const SizedBox(height: 18),
+                  Text('New section', style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: title,
+                    autofocus: true,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(hintText: 'e.g. Warmup'),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(t.exerciseCount(selected.length),
+                      style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                  const SizedBox(height: 6),
+                  for (final item in fit.routineSlots(routine))
+                    CheckboxListTile(
+                      value: selected.contains(item.slot),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(exerciseName(item.ex), style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text)),
+                      onChanged: (value) => update(() {
+                        if (value == true) { selected.add(item.slot); } else { selected.remove(item.slot); }
+                      }),
+                    ),
+                  const SizedBox(height: 12),
+                  PrimaryButton(
+                    label: t.save,
+                    onTap: selected.isEmpty || title.text.trim().isEmpty
+                        ? null
+                        : () {
+                            fit.setRoutineExerciseSection(_id, selected.toList(), title.text);
+                            Navigator.pop(sheet);
+                          },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    title.dispose();
+  }
+
   Future<void> _createExerciseGroup(Routine routine) async {
     final title = TextEditingController();
     final selected = <String>{};
@@ -649,7 +718,12 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       key: ValueKey(slot),
       play: fresh,
       child: Padding(
-      padding: EdgeInsets.only(bottom: linksNext ? 0 : 8),
+      padding: EdgeInsets.only(
+        bottom: fit.routineExerciseGroupFor(routine, slot) == null ||
+                fit.routineExerciseGroupFor(routine, slot)!.exerciseSlots.last == slot
+            ? 8
+            : 0,
+      ),
       child: Dismissible(
         key: ValueKey('swipe-$slot'),
         direction: DismissDirection.endToStart,
@@ -683,6 +757,12 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       List<PlannedSet> plan, bool linksNext) {
     final repeat = fit.routineRepeat(routine, slot);
     final exerciseGroup = fit.routineExerciseGroupFor(routine, slot);
+    final section = routine.sections[slot];
+    final previousSection = index > 0 ? routine.sections[routine.exerciseIds[index - 1]] : null;
+    final startsSection = section != null && section != previousSection;
+    final groupPosition = exerciseGroup?.exerciseSlots.indexOf(slot) ?? -1;
+    final firstInGroup = exerciseGroup != null && groupPosition == 0;
+    final lastInGroup = exerciseGroup != null && groupPosition == exerciseGroup.exerciseSlots.length - 1;
     final chained = routine.chained.contains(slot);
     final jumps = chained && routine.jumped.contains(slot);
     return Container(
@@ -690,8 +770,13 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: exerciseGroup == null ? gc.bgRaised : gc.sage.withValues(alpha: 0.055),
-        border: exerciseGroup == null ? null : Border.all(color: gc.sage.withValues(alpha: 0.28)),
-        borderRadius: BorderRadius.circular(18),
+        border: exerciseGroup == null ? null : Border.all(color: gc.sage.withValues(alpha: 0.32)),
+        borderRadius: exerciseGroup == null
+            ? BorderRadius.circular(18)
+            : BorderRadius.vertical(
+                top: Radius.circular(firstInGroup ? 18 : 4),
+                bottom: Radius.circular(lastInGroup ? 18 : 4),
+              ),
       ),
       child: Row(children: [
         ReorderableDragStartListener(
@@ -716,6 +801,13 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (startsSection) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Text(section.toUpperCase(),
+                      style: AppTheme.f(10, weight: FontWeight.w800, color: gc.accent, letterSpacing: 1.2)),
+                ),
+              ],
               Semantics(
                 button: true,
                 label: t.planSets,
@@ -736,7 +828,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                   ]),
                 ),
               ),
-              if (exerciseGroup != null) ...[
+              if (exerciseGroup != null && firstInGroup) ...[
                 const SizedBox(height: 4),
                 Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,

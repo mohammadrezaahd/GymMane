@@ -27,6 +27,9 @@ void main() {
     expect(routine.exerciseGroups, hasLength(1));
     expect(routine.exerciseGroups.single.exerciseSlots, [ids[0], ids[2]]);
     expect(routine.exerciseGroups.single.rounds, 3);
+    fit.setRoutineExerciseSection(routineId, [ids[1]], 'Warmup');
+    expect(routine.sections[ids[1]], 'Warmup');
+    expect(routine.exerciseGroups.single.exerciseSlots, [ids[0], ids[2]]);
     expect(routine.exerciseIds, [ids[0], ids[2], ids[1]],
         reason: 'members of a new group are kept together in the routine editor');
 
@@ -34,6 +37,7 @@ void main() {
     fit.loadFromStore();
     routine = fit.routines.single;
     expect(routine.exerciseGroups.single.title, 'Arms and legs');
+    expect(routine.sections[ids[1]], 'Warmup');
 
     fit.startRoutine(routine);
     final session = fit.session!;
