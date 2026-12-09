@@ -545,7 +545,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                   const SizedBox(height: 12),
                   PrimaryButton(
                     label: t.save,
-                    onTap: selected.isEmpty || title.text.trim().isEmpty
+                    onTap: selected.isEmpty
                         ? null
                         : () {
                             fit.setRoutineExerciseSection(_id, selected.toList(), title.text);
