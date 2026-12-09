@@ -720,7 +720,10 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       child: Padding(
       padding: EdgeInsets.only(
         bottom: fit.routineExerciseGroupFor(routine, slot) == null ||
-                fit.routineExerciseGroupFor(routine, slot)!.exerciseSlots.last == slot
+                routine.exerciseIds.lastWhere(
+                      fit.routineExerciseGroupFor(routine, slot)!.exerciseSlots.contains,
+                      orElse: () => slot,
+                    ) == slot
             ? 8
             : 0,
       ),
@@ -760,9 +763,14 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
     final section = routine.sections[slot];
     final previousSection = index > 0 ? routine.sections[routine.exerciseIds[index - 1]] : null;
     final startsSection = section != null && section != previousSection;
-    final groupPosition = exerciseGroup?.exerciseSlots.indexOf(slot) ?? -1;
-    final firstInGroup = exerciseGroup != null && groupPosition == 0;
-    final lastInGroup = exerciseGroup != null && groupPosition == exerciseGroup.exerciseSlots.length - 1;
+    final groupFirstSlot = exerciseGroup == null
+        ? null
+        : routine.exerciseIds.firstWhere(exerciseGroup.exerciseSlots.contains, orElse: () => slot);
+    final groupLastSlot = exerciseGroup == null
+        ? null
+        : routine.exerciseIds.lastWhere(exerciseGroup.exerciseSlots.contains, orElse: () => slot);
+    final firstInGroup = exerciseGroup != null && groupFirstSlot == slot;
+    final lastInGroup = exerciseGroup != null && groupLastSlot == slot;
     final chained = routine.chained.contains(slot);
     final jumps = chained && routine.jumped.contains(slot);
     return Container(
