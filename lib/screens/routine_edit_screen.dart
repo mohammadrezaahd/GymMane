@@ -788,21 +788,23 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                 Text('${t.ladderTitle} · ${ladder.indexOf(ex.id) + 1}/${ladder.length}'.toUpperCase(),
                     style: AppTheme.f(9.5, weight: FontWeight.w700, color: gc.sage, letterSpacing: 1)),
               ],
-              const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: StepperControl(
-                  value: t.setCount(fit.routineSets(routine, slot)),
-                  minWidth: 62,
-                  btnSize: 24,
-                  gap: 8,
-                  fontSize: 12,
-                  btnRadius: 7,
-                  onDec: () => fit.bumpRoutineSets(_id, slot, -1),
-                  onInc: () => fit.bumpRoutineSets(_id, slot, 1),
+              if (exerciseGroup == null) ...[
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: StepperControl(
+                    value: t.setCount(fit.routineSets(routine, slot)),
+                    minWidth: 62,
+                    btnSize: 24,
+                    gap: 8,
+                    fontSize: 12,
+                    btnRadius: 7,
+                    onDec: () => fit.bumpRoutineSets(_id, slot, -1),
+                    onInc: () => fit.bumpRoutineSets(_id, slot, 1),
+                  ),
                 ),
-              ),
+              ],
               if (plan.isNotEmpty) ...[
                 const SizedBox(height: 3),
                 Text(_planLine(plan),
@@ -964,10 +966,23 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
           final mode = fit.modeOf(ex.id);
           final repsOnly = fit.isRepsOnly(ex.id);
           final repeat = fit.routineRepeat(routine, slot);
-          final plan = fit.hasPlan(routine, slot)
-              ? fit.plannedSets(routine, slot)
-              : List.generate(fit.routineSets(routine, slot), (_) => const PlannedSet());
-          void save(List<PlannedSet> next) => fit.setPlannedSets(_id, slot, next);
+          final exerciseGroup = fit.routineExerciseGroupFor(routine, slot);
+          final storedPlan = fit.hasPlan(routine, slot) ? fit.plannedSets(routine, slot) : null;
+          final plan = exerciseGroup == null
+              ? (storedPlan ?? List.generate(fit.routineSets(routine, slot), (_) => const PlannedSet()))
+              : [
+                  ...?storedPlan?.where((set) => set.kind == SetKind.warmup),
+                  storedPlan?.where((set) => set.kind != SetKind.warmup).firstOrNull ?? const PlannedSet(),
+                ];
+          void save(List<PlannedSet> next) {
+            if (exerciseGroup == null) {
+              fit.setPlannedSets(_id, slot, next);
+            } else {
+              final warmups = next.where((set) => set.kind == SetKind.warmup).toList();
+              final working = next.where((set) => set.kind != SetKind.warmup).firstOrNull ?? const PlannedSet();
+              fit.setPlannedSets(_id, slot, [...warmups, working]);
+            }
+          }
           void edit(int i, PlannedSet p) => save([...plan]..[i] = p);
           var working = 0;
           return Container(
@@ -1038,17 +1053,18 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                         repsOnly, edit, save),
                   const SizedBox(height: 8),
                   Row(children: [
-                    Expanded(
-                      child: GhostButton(
-                        label: t.addSet.replaceFirst(RegExp(r'^\+\s*'), ''),
+                    if (exerciseGroup == null)
+                      Expanded(
+                        child: GhostButton(
+                          label: t.addSet.replaceFirst(RegExp(r'^\+\s*'), ''),
                         icon: PhosphorIconsRegular.plus,
-                        onTap: () => save([
-                          ...plan,
-                          plan.lastWhere((p) => p.kind != SetKind.warmup, orElse: () => const PlannedSet())
-                              .copyWith(kind: SetKind.normal),
-                        ]),
+                          onTap: () => save([
+                            ...plan,
+                            plan.lastWhere((p) => p.kind != SetKind.warmup, orElse: () => const PlannedSet())
+                                .copyWith(kind: SetKind.normal),
+                          ]),
+                        ),
                       ),
-                    ),
                     if (mode.isEmpty) ...[
                       const SizedBox(width: 8),
                       Expanded(
