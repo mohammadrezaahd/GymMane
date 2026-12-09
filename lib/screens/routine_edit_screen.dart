@@ -560,7 +560,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                     onTap: () {
                       if (selected.length < 2) {
                         showNotchToast(context, t.newGroup, subtitle: t.addExercises,
-                            icon: PhosphorIconsFill.info, accent: gc.warn);
+                            icon: PhosphorIconsFill.warningCircle, accent: gc.warn);
                         return;
                       }
                       fit.createRoutineExerciseGroup(_id, selected.toList(), title.text, rounds);
@@ -689,7 +689,8 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       margin: EdgeInsets.only(bottom: linksNext ? 4 : 0),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: gc.bgRaised,
+        color: exerciseGroup == null ? gc.bgRaised : gc.sage.withValues(alpha: 0.055),
+        border: exerciseGroup == null ? null : Border.all(color: gc.sage.withValues(alpha: 0.28)),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(children: [
