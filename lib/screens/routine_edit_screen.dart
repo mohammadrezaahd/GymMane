@@ -287,7 +287,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
           if (routine.exerciseIds.isNotEmpty)
             GhostButton(
               label: 'Section',
-              icon: PhosphorIconsRegular.squaresFour,
+              icon: PhosphorIconsRegular.folderSimple,
               onTap: () => _createExerciseSection(routine),
             ),
           if (routine.exerciseIds.length >= 2)
