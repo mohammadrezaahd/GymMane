@@ -547,9 +547,10 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       title: Text(exerciseName(item.ex), style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text)),
-                      subtitle: fit.routineExerciseGroupFor(routine, item.slot) case final group?
-                          ? Text('GROUP · ${group.title}', style: AppTheme.f(10, weight: FontWeight.w700, color: gc.accent))
-                          : null,
+                      subtitle: fit.routineExerciseGroupFor(routine, item.slot) == null
+                          ? null
+                          : Text('GROUP · ${fit.routineExerciseGroupFor(routine, item.slot)!.title}',
+                              style: AppTheme.f(10, weight: FontWeight.w700, color: gc.accent)),
                       onChanged: (value) {
                         final duplicate = selected.any((slot) =>
                             slot != item.slot && slotExercise(slot) == slotExercise(item.slot));
@@ -652,10 +653,13 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       title: Text(exerciseName(item.ex), style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text)),
-                      subtitle: fit.routineExerciseGroupFor(routine, item.slot) case final other?
-                          ? Text(other.id == editing?.id ? 'THIS GROUP' : 'IN ${other.title.toUpperCase()}',
-                              style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary))
-                          : null,
+                      subtitle: fit.routineExerciseGroupFor(routine, item.slot) == null
+                          ? null
+                          : Text(
+                              fit.routineExerciseGroupFor(routine, item.slot)!.id == editing?.id
+                                  ? 'THIS GROUP'
+                                  : 'IN ${fit.routineExerciseGroupFor(routine, item.slot)!.title.toUpperCase()}',
+                              style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary)),
                       onChanged: (value) {
                         final duplicate = selected.any((slot) =>
                             slot != item.slot && slotExercise(slot) == slotExercise(item.slot));
