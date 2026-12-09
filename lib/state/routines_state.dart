@@ -647,6 +647,12 @@ mixin RoutinesState on FitCore, LibraryState {
     final selected = slots.toSet();
     final members = routine.exerciseIds.where(selected.contains).toList();
     if (members.length < 2) return;
+    final firstMember = routine.exerciseIds.indexWhere(selected.contains);
+    final remaining = routine.exerciseIds.where((slot) => !selected.contains(slot)).toList();
+    remaining.insertAll(firstMember.clamp(0, remaining.length), members);
+    routine.exerciseIds
+      ..clear()
+      ..addAll(remaining);
     for (final group in routine.exerciseGroups) {
       group.exerciseSlots.removeWhere(selected.contains);
     }
