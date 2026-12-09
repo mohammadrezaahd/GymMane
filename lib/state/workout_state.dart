@@ -205,16 +205,70 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   void startRoutine(Routine r, {DateTime? on}) {
     if (_backToParked()) return;
-    final slots = routineSlots(r);
-    if (slots.isEmpty) return;
-    _beginSession([for (final s in slots) s.ex],
-        slots: [for (final s in slots) s.slot],
-        plan: {for (final s in slots) s.slot: routineSets(r, s.slot)},
-        planned: {for (final s in slots) if (hasPlan(r, s.slot)) s.slot: plannedSets(r, s.slot)},
-        chained: {for (final s in slots) if (chainsToNext(r, s.slot)) s.slot},
-        jumped: {for (final s in slots) if (jumpsToNext(r, s.slot)) s.slot},
-        routineId: r.id,
-        on: on);
+    final groupsBySlot = <String, RoutineExerciseGroup>{
+      for (final group in r.exerciseGroups)
+        for (final slot in group.exerciseSlots) slot: group,
+    };
+    final seenGroups = <String>{};
+    final entries = <({String slot, Exercise ex, RoutineExerciseGroup? group, int round})>[];
+    for (final slot in r.exerciseIds) {
+      final ex = exerciseById(slotExercise(slot));
+      if (ex == null) continue;
+      final group = groupsBySlot[slot];
+      if (group == null) {
+        entries.add((slot: slot, ex: ex, group: null, round: 0));
+        continue;
+      }
+      if (!seenGroups.add(group.id)) continue;
+      final members = r.exerciseIds.where(group.exerciseSlots.contains).toList();
+      for (var round = 1; round <= group.rounds; round++) {
+        for (final member in members) {
+          final memberExercise = exerciseById(slotExercise(member));
+          if (memberExercise != null) {
+            entries.add((slot: member, ex: memberExercise, group: group, round: round));
+          }
+        }
+      }
+    }
+    if (entries.isEmpty) return;
+    final plannedByIndex = <List<PlannedSet>?>[];
+    final countsByIndex = <int?>[];
+    final groupInfoByIndex = <({String title, int round, int rounds})?>[];
+    for (final entry in entries) {
+      final group = entry.group;
+      if (group == null) {
+        plannedByIndex.add(null);
+        countsByIndex.add(null);
+        groupInfoByIndex.add(null);
+        continue;
+      }
+      final original = hasPlan(r, entry.slot) ? plannedSets(r, entry.slot) : const <PlannedSet>[];
+      if (original.isEmpty) {
+        plannedByIndex.add(null);
+      } else {
+        final warmups = entry.round == 1 ? original.where((set) => set.kind == SetKind.warmup) : const <PlannedSet>[];
+        final working = original.where((set) => set.kind != SetKind.warmup).firstWhere(
+              (_) => true,
+              orElse: () => const PlannedSet(),
+            );
+        plannedByIndex.add([...warmups, working]);
+      }
+      countsByIndex.add(1);
+      groupInfoByIndex.add((title: group.title, round: entry.round, rounds: group.rounds));
+    }
+    _beginSession(
+      [for (final entry in entries) entry.ex],
+      slots: [for (final entry in entries) entry.slot],
+      plan: {for (final entry in entries) entry.slot: routineSets(r, entry.slot)},
+      planned: {for (final entry in entries) if (hasPlan(r, entry.slot)) entry.slot: plannedSets(r, entry.slot)},
+      plannedByIndex: plannedByIndex,
+      planCountsByIndex: countsByIndex,
+      groupInfoByIndex: groupInfoByIndex,
+      chained: {for (final entry in entries) if (chainsToNext(r, entry.slot)) entry.slot},
+      jumped: {for (final entry in entries) if (jumpsToNext(r, entry.slot)) entry.slot},
+      routineId: r.id,
+      on: on,
+    );
   }
 
   ({int n, int of}) blockOf(SessionExercise e) {
@@ -571,6 +625,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       Map<String, List<PlannedSet>> planned = const {},
       Set<String> chained = const {},
       Set<String> jumped = const {},
+      List<List<PlannedSet>?>? plannedByIndex,
+      List<int?>? planCountsByIndex,
+      List<({String title, int round, int rounds})?>? groupInfoByIndex,
       String? routineId,
       DateTime? on}) {
     final s = WorkoutSession()..routineId = routineId;
@@ -585,14 +642,33 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       final key = slots?[i] ?? ex.id;
       final nth = seen[ex.id] ?? 0;
       seen[ex.id] = nth + 1;
+      final groupInfo = groupInfoByIndex != null && i < groupInfoByIndex.length ? groupInfoByIndex[i] : null;
+      var opening = _openingSets(
+        ex.id,
+        count: planCountsByIndex != null && i < planCountsByIndex.length
+            ? (planCountsByIndex[i] ?? plan?[key])
+            : plan?[key],
+        planned: plannedByIndex != null && i < plannedByIndex.length
+            ? (plannedByIndex[i] ?? planned[key])
+            : planned[key],
+        nth: nth,
+      );
+      if (groupInfo != null) {
+        final warmups = opening.where((set) => set.kind == SetKind.warmup).toList();
+        final working = opening.where((set) => set.kind != SetKind.warmup);
+        opening = [...warmups, if (working.isNotEmpty) working.first else SessionSet(10, 0, false)];
+      }
       s.exercises.add(SessionExercise(
         ex.id,
         ex.name,
         ex.primary,
-        _openingSets(ex.id, count: plan?[key], planned: planned[key], nth: nth),
+        opening,
         linkedNext: chained.contains(key),
         jumpNext: jumped.contains(key),
         slot: slots?[i],
+        groupTitle: groupInfo?.title,
+        groupRound: groupInfo?.round,
+        groupRounds: groupInfo?.rounds,
       ));
     }
     if (deloadWeek && !s.manual) _lighten(s);

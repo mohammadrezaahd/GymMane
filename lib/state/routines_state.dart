@@ -638,6 +638,50 @@ mixin RoutinesState on FitCore, LibraryState {
     notifyListeners();
   }
 
+  RoutineExerciseGroup? routineExerciseGroupFor(Routine routine, String slot) =>
+      routine.exerciseGroups.where((group) => group.exerciseSlots.contains(slot)).firstOrNull;
+
+  void createRoutineExerciseGroup(String routineId, List<String> slots, String title, int rounds) {
+    final routine = _routine(routineId);
+    if (routine == null) return;
+    final selected = slots.toSet();
+    final members = routine.exerciseIds.where(selected.contains).toList();
+    if (members.length < 2) return;
+    for (final group in routine.exerciseGroups) {
+      group.exerciseSlots.removeWhere(selected.contains);
+    }
+    routine.exerciseGroups.removeWhere((group) => group.exerciseSlots.isEmpty);
+    var id = 'g${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
+    while (routine.exerciseGroups.any((group) => group.id == id)) {
+      id = '${id}x';
+    }
+    routine.exerciseGroups.add(RoutineExerciseGroup(
+      id,
+      title.trim().isEmpty ? t.newGroup : title.trim().substring(0, title.trim().length.clamp(0, 60)),
+      members,
+      rounds: rounds.clamp(1, 50),
+    ));
+    _persist();
+    notifyListeners();
+  }
+
+  void setRoutineExerciseGroupRounds(String routineId, String groupId, int rounds) {
+    final routine = _routine(routineId);
+    final group = routine?.exerciseGroups.where((item) => item.id == groupId).firstOrNull;
+    if (group == null) return;
+    group.rounds = rounds.clamp(1, 50);
+    _persist();
+    notifyListeners();
+  }
+
+  void removeRoutineExerciseGroup(String routineId, String groupId) {
+    final routine = _routine(routineId);
+    if (routine == null) return;
+    routine.exerciseGroups.removeWhere((group) => group.id == groupId);
+    _persist();
+    notifyListeners();
+  }
+
   void setRoutineColor(String id, int color) {
     final r = _routine(id);
     if (r == null) return;
@@ -652,6 +696,15 @@ mixin RoutinesState on FitCore, LibraryState {
     final copy = createRoutine(t.copySuffix(routineTitle(source)));
     final made = _routine(copy)!;
     made.exerciseIds.addAll(source.exerciseIds);
+    made.exerciseGroups.addAll([
+      for (final group in source.exerciseGroups)
+        RoutineExerciseGroup(
+          'g${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}${made.exerciseGroups.length}',
+          group.title,
+          [...group.exerciseSlots],
+          rounds: group.rounds,
+        ),
+    ]);
     made.sets.addAll(source.sets);
     made.chained.addAll(source.chained);
     made.jumped.addAll(source.jumped);
@@ -832,6 +885,10 @@ mixin RoutinesState on FitCore, LibraryState {
     if (at < 0 || slotExercise(to) != to || (!beside && r.hasExercise(to))) return null;
     final slot = r.freeSlot(to);
     r.exerciseIds[at] = slot;
+    for (final group in r.exerciseGroups) {
+      final member = group.exerciseSlots.indexOf(from);
+      if (member >= 0) group.exerciseSlots[member] = slot;
+    }
     final sets = r.sets.remove(from);
     if (sets != null) r.sets[slot] = sets;
     final plan = r.plan.remove(from);
@@ -884,6 +941,7 @@ mixin RoutinesState on FitCore, LibraryState {
     final jumped = r.jumped.contains(exId);
     final alts = r.alts[exId];
     final note = r.exerciseNotes[exId];
+    final exerciseGroups = [for (final group in r.exerciseGroups) group.copy()];
     r.dropSlot(exId);
     _persist();
     notifyListeners();
@@ -898,6 +956,9 @@ mixin RoutinesState on FitCore, LibraryState {
       if (jumped) back.jumped.add(exId);
       if (alts != null) back.alts[exId] = alts;
       if (note != null) back.exerciseNotes[exId] = note;
+      back.exerciseGroups
+        ..clear()
+        ..addAll([for (final group in exerciseGroups) group.copy()]);
       _persist();
       notifyListeners();
     };

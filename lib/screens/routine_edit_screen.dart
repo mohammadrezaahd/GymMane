@@ -282,7 +282,15 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         const SizedBox(height: 12),
         _BodyMap(routine: routine),
         const SizedBox(height: 24),
-        _label(gc, t.exercisesWithCount(count)),
+        Row(children: [
+          Expanded(child: _label(gc, t.exercisesWithCount(count))),
+          if (routine.exerciseIds.length >= 2)
+            GhostButton(
+              label: t.newGroup,
+              icon: PhosphorIconsRegular.plus,
+              onTap: () => _createExerciseGroup(routine),
+            ),
+        ]),
         const SizedBox(height: 12),
         if (routine.exerciseIds.isEmpty)
           Padding(
@@ -485,6 +493,90 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
     );
   }
 
+  Future<void> _createExerciseGroup(Routine routine) async {
+    final title = TextEditingController();
+    final selected = <String>{};
+    var rounds = 3;
+    await showAppSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) {
+        final gc = sheet.gc;
+        return StatefulBuilder(
+          builder: (context, update) => Container(
+            padding: sheetPad(sheet),
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.9),
+            decoration: sheetDecoration(gc),
+            child: SheetScroll(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetHandle(),
+                  const SizedBox(height: 18),
+                  Text(t.newGroup, style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: title,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(hintText: t.groupNameHint),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(children: [
+                    Expanded(child: Text(t.circuitRounds, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.text))),
+                    StepperControl(
+                      value: '$rounds',
+                      minWidth: 58,
+                      btnSize: 24,
+                      gap: 8,
+                      fontSize: 12,
+                      btnRadius: 7,
+                      onDec: () => update(() => rounds = (rounds - 1).clamp(1, 50)),
+                      onInc: () => update(() => rounds = (rounds + 1).clamp(1, 50)),
+                    ),
+                  ]),
+                  const SizedBox(height: 12),
+                  Text(t.exerciseCount(selected.length),
+                      style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                  const SizedBox(height: 6),
+                  for (final item in fit.routineSlots(routine))
+                    CheckboxListTile(
+                      value: selected.contains(item.slot),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(exerciseName(item.ex), style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text)),
+                      onChanged: (value) => update(() {
+                        if (value == true) {
+                          selected.add(item.slot);
+                        } else {
+                          selected.remove(item.slot);
+                        }
+                      }),
+                    ),
+                  const SizedBox(height: 14),
+                  PrimaryButton(
+                    label: t.save,
+                    onTap: () {
+                      if (selected.length < 2) {
+                        showNotchToast(context, t.newGroup, subtitle: t.addExercises,
+                            icon: PhosphorIconsFill.info, accent: gc.warn);
+                        return;
+                      }
+                      fit.createRoutineExerciseGroup(_id, selected.toList(), title.text, rounds);
+                      Navigator.of(sheet).pop();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    title.dispose();
+  }
+
   void _shareIntro(Routine routine) {
     showAppSheet<void>(
       context: context,
@@ -590,6 +682,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
   Widget _chosenCard(GymColors gc, Routine routine, String slot, Exercise ex, int index, bool inChain, bool inJump,
       List<PlannedSet> plan, bool linksNext) {
     final repeat = fit.routineRepeat(routine, slot);
+    final exerciseGroup = fit.routineExerciseGroupFor(routine, slot);
     final chained = routine.chained.contains(slot);
     final jumps = chained && routine.jumped.contains(slot);
     return Container(
@@ -642,6 +735,40 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                   ]),
                 ),
               ),
+              if (exerciseGroup != null) ...[
+                const SizedBox(height: 4),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      '${exerciseGroup.title.toUpperCase()} · ${t.circuitRounds.toUpperCase()} ${exerciseGroup.rounds}',
+                      style: AppTheme.f(9.5, weight: FontWeight.w700, color: gc.sage, letterSpacing: 0.5),
+                    ),
+                    if (exerciseGroup.exerciseSlots.first == slot) ...[
+                      StepperControl(
+                        value: '${exerciseGroup.rounds}',
+                        minWidth: 46,
+                        btnSize: 20,
+                        gap: 6,
+                        fontSize: 11,
+                        btnRadius: 6,
+                        onDec: () => fit.setRoutineExerciseGroupRounds(_id, exerciseGroup.id, exerciseGroup.rounds - 1),
+                        onInc: () => fit.setRoutineExerciseGroupRounds(_id, exerciseGroup.id, exerciseGroup.rounds + 1),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => fit.removeRoutineExerciseGroup(_id, exerciseGroup.id),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(PhosphorIconsRegular.x, size: 13, color: gc.textTertiary),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
               if (inChain) ...[
                 const SizedBox(height: 2),
                 Text((inJump ? t.jumpSet : t.superset).toUpperCase(),

@@ -297,9 +297,35 @@ String slotExercise(String slot) {
   return i < 0 ? slot : slot.substring(0, i);
 }
 
+class RoutineExerciseGroup {
+  RoutineExerciseGroup(this.id, this.title, this.exerciseSlots, {this.rounds = 3});
+
+  final String id;
+  String title;
+  final List<String> exerciseSlots;
+  int rounds;
+
+  RoutineExerciseGroup copy() => RoutineExerciseGroup(id, title, [...exerciseSlots], rounds: rounds);
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'n': title,
+        'ex': exerciseSlots,
+        'r': rounds,
+      };
+
+  factory RoutineExerciseGroup.fromJson(Map<String, dynamic> j) => RoutineExerciseGroup(
+        j['id'] as String? ?? 'group-${DateTime.now().microsecondsSinceEpoch}',
+        j['n'] as String? ?? '',
+        ((j['ex'] as List?) ?? const []).whereType<String>().toList(),
+        rounds: ((j['r'] as num?)?.toInt() ?? 3).clamp(1, 50),
+      );
+}
+
 class Routine {
   Routine(this.id, this.name, this.exerciseIds,
-      {Map<String, int>? sets,
+      {List<RoutineExerciseGroup>? exerciseGroups,
+      Map<String, int>? sets,
       Set<String>? chained,
       Set<String>? jumped,
       Map<String, List<PlannedSet>>? plan,
@@ -310,7 +336,8 @@ class Routine {
       this.group = '',
       this.color = -1,
       this.archived = false})
-      : sets = sets ?? {},
+      : exerciseGroups = exerciseGroups ?? [],
+        sets = sets ?? {},
         chained = chained ?? {},
         jumped = jumped ?? {},
         plan = plan ?? {},
@@ -324,6 +351,7 @@ class Routine {
   int color;
   bool archived;
   final List<String> exerciseIds;
+  final List<RoutineExerciseGroup> exerciseGroups;
   final Map<String, int> sets;
   final Set<String> chained;
   final Set<String> jumped;
@@ -353,6 +381,10 @@ class Routine {
 
   void dropSlot(String slot) {
     exerciseIds.remove(slot);
+    for (final group in [...exerciseGroups]) {
+      group.exerciseSlots.remove(slot);
+      if (group.exerciseSlots.isEmpty) exerciseGroups.remove(group);
+    }
     sets.remove(slot);
     plan.remove(slot);
     rest.remove(slot);
@@ -368,6 +400,7 @@ class Routine {
         if (ladders.isNotEmpty) 'lad': ladders,
         if (alts.isNotEmpty) 'alt': alts,
         'ex': exerciseIds,
+        if (exerciseGroups.isNotEmpty) 'eg': exerciseGroups.map((g) => g.toJson()).toList(),
         if (exerciseNotes.isNotEmpty) 'notes': exerciseNotes,
         if (rest.isNotEmpty) 'r': rest,
         if (sets.isNotEmpty) 's': sets,
@@ -397,10 +430,27 @@ class Routine {
     return out;
   }
 
+  static List<RoutineExerciseGroup> _readExerciseGroups(List? raw, List<String> slots) {
+    final available = slots.toSet();
+    final assigned = <String>{};
+    final groups = <RoutineExerciseGroup>[];
+    for (final item in raw ?? const []) {
+      if (item is! Map) continue;
+      final group = RoutineExerciseGroup.fromJson(item.cast<String, dynamic>());
+      group.exerciseSlots.removeWhere((slot) => !available.contains(slot) || !assigned.add(slot));
+      if (group.exerciseSlots.isNotEmpty) groups.add(group);
+    }
+    return groups;
+  }
+
   factory Routine.fromJson(Map<String, dynamic> j) => Routine(
         j['id'] as String,
         j['n'] as String,
         _uniqueSlots(((j['ex'] as List?) ?? []).whereType<String>()),
+        exerciseGroups: _readExerciseGroups(
+          j['eg'] as List?,
+          _uniqueSlots(((j['ex'] as List?) ?? []).whereType<String>()),
+        ),
         sets: ((j['s'] as Map?) ?? const {})
             .map((k, v) => MapEntry(k as String, (v as num).toInt())),
         chained: ((j['c'] as List?) ?? const []).cast<String>().toSet(),

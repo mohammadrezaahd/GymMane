@@ -118,6 +118,13 @@ class SessionScreen extends StatelessWidget {
         s.manual ? _manualBar(context, gc, s) : _liveBar(gc, locked),
         const SizedBox(height: 14),
         _progressStrip(context, gc, s, locked),
+        if (ex != null && ex.groupRound != null && ex.groupRounds != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            [if ((ex.groupTitle ?? '').isNotEmpty) ex.groupTitle!, t.circuitRoundOf(ex.groupRound!, ex.groupRounds!)].join(' · '),
+            style: AppTheme.f(11, weight: FontWeight.w800, color: gc.sage, letterSpacing: 0.5),
+          ),
+        ],
         const SizedBox(height: 16),
         if (s.deload) ...[
           _deloadNote(gc),
