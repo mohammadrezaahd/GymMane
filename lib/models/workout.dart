@@ -443,7 +443,11 @@ class Routine {
     for (final item in raw ?? const []) {
       if (item is! Map) continue;
       final group = RoutineExerciseGroup.fromJson(item.cast<String, dynamic>());
-      group.exerciseSlots.removeWhere((slot) => !available.contains(slot) || !assigned.add(slot));
+      final seenExercises = <String>{};
+      group.exerciseSlots.removeWhere((slot) =>
+          !available.contains(slot) ||
+          !assigned.add(slot) ||
+          !seenExercises.add(slotExercise(slot)));
       if (group.exerciseSlots.length > 1) groups.add(group);
     }
     return groups;

@@ -700,7 +700,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
     title.dispose();
   }
 
-  Color _groupAccent(RoutineExerciseGroup group) {
+  Color _groupAccent(Routine routine, RoutineExerciseGroup group) {
     const palette = [
       Color(0xFF56B4E9),
       Color(0xFFB58AE8),
@@ -709,8 +709,8 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       Color(0xFFE47D9A),
       Color(0xFF7F9CE8),
     ];
-    final seed = group.id.codeUnits.fold<int>(0, (sum, value) => sum + value);
-    return palette[seed % palette.length];
+    final index = routine.exerciseGroups.indexOf(group);
+    return palette[(index < 0 ? 0 : index) % palette.length];
   }
 
   Widget _sectionHeader(GymColors gc, Routine routine, String title) {
@@ -782,7 +782,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
   }
 
   Widget _collapsedGroupCard(GymColors gc, Routine routine, RoutineExerciseGroup group, {String? section}) {
-    final accent = _groupAccent(group);
+    final accent = _groupAccent(routine, group);
     final members = group.exerciseSlots;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -956,7 +956,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         : routine.exerciseIds.lastWhere(exerciseGroup.exerciseSlots.contains, orElse: () => slot);
     final firstInGroup = exerciseGroup != null && groupFirstSlot == slot;
     final lastInGroup = exerciseGroup != null && groupLastSlot == slot;
-    final groupAccent = exerciseGroup == null ? gc.sage : _groupAccent(exerciseGroup);
+    final groupAccent = exerciseGroup == null ? gc.sage : _groupAccent(routine, exerciseGroup);
     final chained = routine.chained.contains(slot);
     final jumps = chained && routine.jumped.contains(slot);
     return Container(

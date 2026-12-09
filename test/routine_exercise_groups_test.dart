@@ -75,6 +75,30 @@ void main() {
     expect(fit.routines.single.exerciseGroups.single.exerciseSlots, ids);
   });
 
+  test('groups and sections reject duplicate exercise entries and sections can be managed', () {
+    final routineId = fit.createRoutine('No duplicates');
+    final ids = fit.allExercises.take(3).map((exercise) => exercise.id).toList();
+    for (final id in ids) {
+      fit.toggleRoutineExercise(routineId, id);
+    }
+    final duplicate = fit.addRoutineSlot(routineId, ids.first);
+    fit.createRoutineExerciseGroup(routineId, [ids.first, duplicate, ids[1]], 'Pair', 2);
+    var routine = fit.routines.single;
+    expect(routine.exerciseGroups.single.exerciseSlots, [ids.first, ids[1]]);
+    expect(routine.exerciseGroups.single.exerciseSlots.map(slotExercise).toSet().length, 2);
+
+    fit.setRoutineExerciseSection(routineId, [ids.first, duplicate, ids[2]], 'Warmup');
+    routine = fit.routines.single;
+    expect(routine.sections.values.toSet(), {'Warmup'});
+    expect(routine.sections.keys.map(slotExercise).toSet().length, routine.sections.length);
+
+    fit.updateRoutineExerciseSection(routineId, 'Warmup', [ids[2]], 'Prep');
+    routine = fit.routines.single;
+    expect(routine.sections[ids[2]], 'Prep');
+    expect(routine.sections.containsKey(ids.first), isFalse);
+    expect(routine.sections.keys.map(slotExercise).toSet().length, routine.sections.length);
+  });
+
   test('deleting a group keeps its exercises in the routine', () {
     final routineId = fit.createRoutine('Circuit');
     final ids = fit.allExercises.take(2).map((exercise) => exercise.id).toList();
