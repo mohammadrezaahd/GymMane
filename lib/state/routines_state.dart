@@ -722,6 +722,14 @@ mixin RoutinesState on FitCore, LibraryState {
     while (routine.exerciseGroups.any((group) => group.id == id)) {
       id = '${id}x';
     }
+    final sectionName = routine.sections[members.first];
+    for (final slot in members) {
+      if (sectionName == null) {
+        routine.sections.remove(slot);
+      } else {
+        routine.sections[slot] = sectionName;
+      }
+    }
     routine.exerciseGroups.add(RoutineExerciseGroup(
       id,
       title.trim().isEmpty
@@ -754,6 +762,14 @@ mixin RoutinesState on FitCore, LibraryState {
     }
     routine.exerciseGroups.removeWhere((item) => item.id != groupId && item.exerciseSlots.length < 2);
     group.exerciseSlots..clear()..addAll(members);
+    final sectionName = routine.sections[members.first];
+    for (final slot in members) {
+      if (sectionName == null) {
+        routine.sections.remove(slot);
+      } else {
+        routine.sections[slot] = sectionName;
+      }
+    }
     final trimmed = title.trim();
     group.title = trimmed.isEmpty ? t.newGroup : (trimmed.length > 60 ? trimmed.substring(0, 60) : trimmed);
     group.rounds = rounds.clamp(1, 50);

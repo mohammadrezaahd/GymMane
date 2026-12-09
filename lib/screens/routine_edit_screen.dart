@@ -811,6 +811,11 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
               onTap: () => setState(() => _collapsedGroups.remove(group.id)),
               child: Icon(PhosphorIconsRegular.caretDown, size: 16, color: accent),
             ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: () => fit.removeRoutineExerciseGroup(_id, group.id),
+              child: Icon(PhosphorIconsRegular.x, size: 16, color: gc.textTertiary),
+            ),
           ]),
         ]),
       ),
