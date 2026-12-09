@@ -1057,7 +1057,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                       Expanded(
                         child: GhostButton(
                           label: t.addSet.replaceFirst(RegExp(r'^\+\s*'), ''),
-                        icon: PhosphorIconsRegular.plus,
+                          icon: PhosphorIconsRegular.plus,
                           onTap: () => save([
                             ...plan,
                             plan.lastWhere((p) => p.kind != SetKind.warmup, orElse: () => const PlannedSet())
