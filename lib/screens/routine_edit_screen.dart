@@ -746,7 +746,10 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                       '${exerciseGroup.title.toUpperCase()} · ${t.circuitRounds.toUpperCase()} ${exerciseGroup.rounds}',
                       style: AppTheme.f(9.5, weight: FontWeight.w700, color: gc.sage, letterSpacing: 0.5),
                     ),
-                    if (exerciseGroup.exerciseSlots.first == slot) ...[
+                    if (routine.exerciseIds.firstWhere(
+                          (candidate) => exerciseGroup.exerciseSlots.contains(candidate),
+                          orElse: () => slot,
+                        ) == slot) ...[
                       StepperControl(
                         value: '${exerciseGroup.rounds}',
                         minWidth: 46,

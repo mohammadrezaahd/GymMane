@@ -650,14 +650,16 @@ mixin RoutinesState on FitCore, LibraryState {
     for (final group in routine.exerciseGroups) {
       group.exerciseSlots.removeWhere(selected.contains);
     }
-    routine.exerciseGroups.removeWhere((group) => group.exerciseSlots.isEmpty);
+    routine.exerciseGroups.removeWhere((group) => group.exerciseSlots.length < 2);
     var id = 'g${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
     while (routine.exerciseGroups.any((group) => group.id == id)) {
       id = '${id}x';
     }
     routine.exerciseGroups.add(RoutineExerciseGroup(
       id,
-      title.trim().isEmpty ? t.newGroup : title.trim().substring(0, title.trim().length.clamp(0, 60)),
+      title.trim().isEmpty
+          ? t.newGroup
+          : (title.trim().length > 60 ? title.trim().substring(0, 60) : title.trim()),
       members,
       rounds: rounds.clamp(1, 50),
     ));

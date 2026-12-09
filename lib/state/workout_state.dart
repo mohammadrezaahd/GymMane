@@ -712,8 +712,17 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     if (s == null || r == null || !canSkipDeload) return;
     for (final e in s.exercises) {
       final slot = e.routineSlot;
-      final fresh = _openingSets(e.id,
-          count: routineSets(r, slot), planned: hasPlan(r, slot) ? plannedSets(r, slot) : null, nth: nthInSession(e));
+      var fresh = _openingSets(
+        e.id,
+        count: e.groupRound != null ? 1 : routineSets(r, slot),
+        planned: hasPlan(r, slot) ? plannedSets(r, slot) : null,
+        nth: nthInSession(e),
+      );
+      if (e.groupRound != null) {
+        final warmups = e.groupRound == 1 ? fresh.where((set) => set.kind == SetKind.warmup).toList() : <SessionSet>[];
+        final working = fresh.where((set) => set.kind != SetKind.warmup);
+        fresh = [...warmups, if (working.isNotEmpty) working.first else SessionSet(10, 0, false)];
+      }
       e.sets
         ..clear()
         ..addAll(fresh);
