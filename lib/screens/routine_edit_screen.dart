@@ -1079,7 +1079,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                   if (fit.hasPlan(routine, slot))
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: () => save(const []),
+                      onTap: () => fit.setPlannedSets(_id, slot, const []),
                       child: Container(
                         height: 44,
                         alignment: Alignment.center,
