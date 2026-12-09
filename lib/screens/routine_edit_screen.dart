@@ -40,6 +40,8 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
   final TextEditingController _search = TextEditingController();
   String _q = '';
   late final Set<String> _seen = {...?fit.activeRoutine?.exerciseIds};
+  final Set<String> _collapsedSections = {};
+  final Set<String> _collapsedGroups = {};
 
   @override
   void dispose() {
@@ -499,9 +501,13 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
     );
   }
 
-  Future<void> _createExerciseSection(Routine routine) async {
-    final title = TextEditingController();
-    final selected = <String>{};
+  Future<void> _createExerciseSection(Routine routine, {String? existingTitle}) async {
+    final title = TextEditingController(text: existingTitle ?? '');
+    final selected = <String>{
+      for (final slot in routine.exerciseIds)
+        if (routine.sections[slot] == existingTitle && existingTitle != null) slot,
+    };
+    final slots = fit.routineSlots(routine);
     await showAppSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -520,37 +526,60 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 18),
-                  Text('New section', style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
+                  Text(existingTitle == null ? 'New section' : 'Manage section',
+                      style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
                   const SizedBox(height: 12),
                   TextField(
                     controller: title,
-                    autofocus: true,
+                    autofocus: existingTitle == null,
                     textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(hintText: 'e.g. Warmup'),
                   ),
                   const SizedBox(height: 14),
-                  Text(t.exerciseCount(selected.length),
-                      style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                  Row(children: [
+                    Expanded(child: Text('CONTENTS', style: AppTheme.f(11, weight: FontWeight.w800, color: gc.textTertiary, letterSpacing: 1))),
+                    Text('${selected.length} items', style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                  ]),
                   const SizedBox(height: 6),
-                  for (final item in fit.routineSlots(routine))
+                  for (final item in slots)
                     CheckboxListTile(
                       value: selected.contains(item.slot),
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       title: Text(exerciseName(item.ex), style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text)),
-                      onChanged: (value) => update(() {
-                        if (value == true) { selected.add(item.slot); } else { selected.remove(item.slot); }
-                      }),
+                      subtitle: fit.routineExerciseGroupFor(routine, item.slot) case final group?
+                          ? Text('GROUP · ${group.title}', style: AppTheme.f(10, weight: FontWeight.w700, color: gc.accent))
+                          : null,
+                      onChanged: (value) {
+                        final duplicate = selected.any((slot) =>
+                            slot != item.slot && slotExercise(slot) == slotExercise(item.slot));
+                        if (value == true && duplicate) return;
+                        update(() {
+                          final group = fit.routineExerciseGroupFor(routine, item.slot);
+                          final linked = group?.exerciseSlots ?? [item.slot];
+                          if (value == true) {
+                            selected.addAll(linked);
+                          } else {
+                            selected.removeAll(linked);
+                          }
+                        });
+                      },
                     ),
                   const SizedBox(height: 12),
                   PrimaryButton(
                     label: t.save,
-                    onTap: selected.isEmpty
-                        ? null
-                        : () {
-                            fit.setRoutineExerciseSection(_id, selected.toList(), title.text);
-                            Navigator.pop(sheet);
-                          },
+                    onTap: () {
+                      if (existingTitle == null) {
+                        if (selected.isEmpty) return;
+                        fit.setRoutineExerciseSection(_id, selected.toList(), title.text);
+                      } else {
+                        fit.updateRoutineExerciseSection(_id, existingTitle, selected.toList(), title.text);
+                        if (title.text.trim().isEmpty || selected.isEmpty) {
+                          setState(() => _collapsedSections.remove(existingTitle));
+                        }
+                      }
+                      Navigator.pop(sheet);
+                    },
                   ),
                 ],
               ),
@@ -562,10 +591,15 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
     title.dispose();
   }
 
-  Future<void> _createExerciseGroup(Routine routine) async {
-    final title = TextEditingController();
+  Future<void> _createExerciseGroup(Routine routine, {RoutineExerciseGroup? editing}) async {
+    final title = TextEditingController(text: editing?.title ?? '');
     final selected = <String>{};
-    var rounds = 3;
+    final seen = <String>{};
+    for (final slot in editing?.exerciseSlots ?? const <String>[]) {
+      if (seen.add(slotExercise(slot))) selected.add(slot);
+    }
+    var rounds = editing?.rounds ?? 3;
+    final slots = fit.routineSlots(routine);
     await showAppSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -584,7 +618,8 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 18),
-                  Text(t.newGroup, style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
+                  Text(editing == null ? t.newGroup : 'Manage group',
+                      style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text)),
                   const SizedBox(height: 12),
                   TextField(
                     controller: title,
@@ -606,22 +641,33 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                     ),
                   ]),
                   const SizedBox(height: 12),
-                  Text(t.exerciseCount(selected.length),
-                      style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                  Row(children: [
+                    Expanded(child: Text('GROUP MEMBERS', style: AppTheme.f(11, weight: FontWeight.w800, color: gc.textTertiary, letterSpacing: 1))),
+                    Text('${selected.length}', style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
+                  ]),
                   const SizedBox(height: 6),
-                  for (final item in fit.routineSlots(routine))
+                  for (final item in slots)
                     CheckboxListTile(
                       value: selected.contains(item.slot),
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       title: Text(exerciseName(item.ex), style: AppTheme.f(13, weight: FontWeight.w600, color: gc.text)),
-                      onChanged: (value) => update(() {
-                        if (value == true) {
-                          selected.add(item.slot);
-                        } else {
-                          selected.remove(item.slot);
-                        }
-                      }),
+                      subtitle: fit.routineExerciseGroupFor(routine, item.slot) case final other?
+                          ? Text(other.id == editing?.id ? 'THIS GROUP' : 'IN ${other.title.toUpperCase()}',
+                              style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary))
+                          : null,
+                      onChanged: (value) {
+                        final duplicate = selected.any((slot) =>
+                            slot != item.slot && slotExercise(slot) == slotExercise(item.slot));
+                        if (value == true && duplicate) return;
+                        update(() {
+                          if (value == true) {
+                            selected.add(item.slot);
+                          } else {
+                            selected.remove(item.slot);
+                          }
+                        });
+                      },
                     ),
                   const SizedBox(height: 14),
                   PrimaryButton(
@@ -632,7 +678,11 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                             icon: PhosphorIconsFill.warningCircle, accent: gc.warn);
                         return;
                       }
-                      fit.createRoutineExerciseGroup(_id, selected.toList(), title.text, rounds);
+                      if (editing == null) {
+                        fit.createRoutineExerciseGroup(_id, selected.toList(), title.text, rounds);
+                      } else {
+                        fit.updateRoutineExerciseGroup(_id, editing.id, selected.toList(), title.text, rounds);
+                      }
                       Navigator.of(sheet).pop();
                     },
                   ),
@@ -644,6 +694,123 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       },
     );
     title.dispose();
+  }
+
+  Color _groupAccent(RoutineExerciseGroup group) {
+    const palette = [
+      Color(0xFF56B4E9),
+      Color(0xFFB58AE8),
+      Color(0xFFE5A34B),
+      Color(0xFF54B89A),
+      Color(0xFFE47D9A),
+      Color(0xFF7F9CE8),
+    ];
+    final seed = group.id.codeUnits.fold<int>(0, (sum, value) => sum + value);
+    return palette[seed % palette.length];
+  }
+
+  Widget _sectionHeader(GymColors gc, Routine routine, String title) {
+    final members = routine.exerciseIds.where((slot) => routine.sections[slot] == title).toList();
+    final collapsed = _collapsedSections.contains(title);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 8, 2, 8),
+      child: Row(children: [
+        Icon(PhosphorIconsRegular.folderOpen, size: 15, color: gc.accent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(title.toUpperCase(),
+              style: AppTheme.f(10.5, weight: FontWeight.w800, color: gc.accent, letterSpacing: 1.25)),
+        ),
+        Text('${members.length} ITEMS', style: AppTheme.f(9, weight: FontWeight.w700, color: gc.textTertiary)),
+        const SizedBox(width: 8),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _createExerciseSection(routine, existingTitle: title),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(PhosphorIconsRegular.slidersHorizontal, size: 14, color: gc.textSecondary),
+          ),
+        ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() {
+            if (collapsed) { _collapsedSections.remove(title); } else { _collapsedSections.add(title); }
+          }),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(collapsed ? PhosphorIconsRegular.caretDown : PhosphorIconsRegular.caretUp,
+                size: 14, color: gc.textSecondary),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _collapsedSectionCard(GymColors gc, Routine routine, String title) {
+    final members = routine.exerciseIds.where((slot) => routine.sections[slot] == title).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Pressable(
+        onTap: () => setState(() => _collapsedSections.remove(title)),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+          decoration: BoxDecoration(
+            color: gc.accent.withValues(alpha: 0.09),
+            border: Border.all(color: gc.accent.withValues(alpha: 0.3)),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Row(children: [
+            Icon(PhosphorIconsRegular.folder, color: gc.accent, size: 19),
+            const SizedBox(width: 10),
+            Expanded(child: Text(title, style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text))),
+            Text('${members.length} items', style: AppTheme.f(11, weight: FontWeight.w600, color: gc.textSecondary)),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: () => _createExerciseSection(routine, existingTitle: title),
+              child: Icon(PhosphorIconsRegular.pencilSimple, size: 16, color: gc.textSecondary),
+            ),
+            const SizedBox(width: 8),
+            Icon(PhosphorIconsRegular.caretDown, size: 16, color: gc.accent),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _collapsedGroupCard(GymColors gc, Routine routine, RoutineExerciseGroup group, {String? section}) {
+    final accent = _groupAccent(group);
+    final members = group.exerciseSlots;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: accent.withValues(alpha: 0.10),
+          border: Border.all(color: accent.withValues(alpha: 0.55)),
+          borderRadius: BorderRadius.circular(17),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (section != null) _sectionHeader(gc, routine, section),
+          Row(children: [
+            Icon(PhosphorIconsRegular.squaresFour, size: 17, color: accent),
+            const SizedBox(width: 8),
+            Expanded(child: Text(group.title, style: AppTheme.f(14, weight: FontWeight.w800, color: gc.text))),
+            Text('${members.length} moves · ${group.rounds} rounds',
+                style: AppTheme.f(10, weight: FontWeight.w700, color: accent)),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: () => _createExerciseGroup(routine, editing: group),
+              child: Icon(PhosphorIconsRegular.pencilSimple, size: 16, color: gc.textSecondary),
+            ),
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: () => setState(() => _collapsedGroups.remove(group.id)),
+              child: Icon(PhosphorIconsRegular.caretDown, size: 16, color: accent),
+            ),
+          ]),
+        ]),
+      ),
+    );
   }
 
   void _shareIntro(Routine routine) {
@@ -703,6 +870,20 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
   }
 
   Widget _chosenRow(GymColors gc, Routine routine, String slot, Exercise ex, int index) {
+    final section = routine.sections[slot];
+    if (section != null && _collapsedSections.contains(section)) {
+      final first = routine.exerciseIds.firstWhere((candidate) => routine.sections[candidate] == section, orElse: () => slot);
+      if (slot != first) return const SizedBox.shrink();
+      return _collapsedSectionCard(gc, routine, section);
+    }
+    final group = fit.routineExerciseGroupFor(routine, slot);
+    if (group != null && _collapsedGroups.contains(group.id)) {
+      final first = routine.exerciseIds.firstWhere(group.exerciseSlots.contains, orElse: () => slot);
+      if (slot != first) return const SizedBox.shrink();
+      final startsSection = section != null &&
+          (index == 0 || routine.sections[routine.exerciseIds[index - 1]] != section);
+      return _collapsedGroupCard(gc, routine, group, section: startsSection ? section : null);
+    }
     final linksNext = fit.chainsToNext(routine, slot);
     final fromPrev = index > 0 && fit.chainsToNext(routine, routine.exerciseIds[index - 1]);
     final inChain = linksNext || fromPrev;
@@ -771,14 +952,15 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         : routine.exerciseIds.lastWhere(exerciseGroup.exerciseSlots.contains, orElse: () => slot);
     final firstInGroup = exerciseGroup != null && groupFirstSlot == slot;
     final lastInGroup = exerciseGroup != null && groupLastSlot == slot;
+    final groupAccent = exerciseGroup == null ? gc.sage : _groupAccent(exerciseGroup);
     final chained = routine.chained.contains(slot);
     final jumps = chained && routine.jumped.contains(slot);
     return Container(
       margin: EdgeInsets.only(bottom: linksNext ? 4 : 0),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: exerciseGroup == null ? gc.bgRaised : gc.sage.withValues(alpha: 0.055),
-        border: exerciseGroup == null ? null : Border.all(color: gc.sage.withValues(alpha: 0.32)),
+        color: exerciseGroup == null ? gc.bgRaised : groupAccent.withValues(alpha: 0.085),
+        border: exerciseGroup == null ? null : Border.all(color: groupAccent.withValues(alpha: 0.48)),
         borderRadius: exerciseGroup == null
             ? BorderRadius.circular(18)
             : BorderRadius.vertical(
@@ -809,13 +991,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (startsSection) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 5),
-                  child: Text(section.toUpperCase(),
-                      style: AppTheme.f(10, weight: FontWeight.w800, color: gc.accent, letterSpacing: 1.2)),
-                ),
-              ],
+              if (startsSection) _sectionHeader(gc, routine, section!),
               Semantics(
                 button: true,
                 label: t.planSets,
@@ -837,40 +1013,46 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                 ),
               ),
               if (exerciseGroup != null && firstInGroup) ...[
-                const SizedBox(height: 4),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    Text(
-                      '${exerciseGroup.title.toUpperCase()} · ${t.circuitRounds.toUpperCase()} ${exerciseGroup.rounds}',
-                      style: AppTheme.f(9.5, weight: FontWeight.w700, color: gc.sage, letterSpacing: 0.5),
+                const SizedBox(height: 5),
+                Container(
+                  padding: const EdgeInsetsDirectional.fromSTEB(8, 5, 6, 5),
+                  decoration: BoxDecoration(
+                    color: groupAccent.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Row(children: [
+                    Icon(PhosphorIconsRegular.squaresFour, size: 13, color: groupAccent),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text('${exerciseGroup.title} · ${exerciseGroup.rounds} ROUNDS',
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: AppTheme.f(9.5, weight: FontWeight.w800, color: groupAccent, letterSpacing: 0.35)),
                     ),
-                    if (routine.exerciseIds.firstWhere(
-                          (candidate) => exerciseGroup.exerciseSlots.contains(candidate),
-                          orElse: () => slot,
-                        ) == slot) ...[
-                      StepperControl(
-                        value: '${exerciseGroup.rounds}',
-                        minWidth: 46,
-                        btnSize: 20,
-                        gap: 6,
-                        fontSize: 11,
-                        btnRadius: 6,
-                        onDec: () => fit.setRoutineExerciseGroupRounds(_id, exerciseGroup.id, exerciseGroup.rounds - 1),
-                        onInc: () => fit.setRoutineExerciseGroupRounds(_id, exerciseGroup.id, exerciseGroup.rounds + 1),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _createExerciseGroup(routine, editing: exerciseGroup),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(PhosphorIconsRegular.pencilSimple, size: 13, color: groupAccent),
                       ),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => fit.removeRoutineExerciseGroup(_id, exerciseGroup.id),
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: Icon(PhosphorIconsRegular.x, size: 13, color: gc.textTertiary),
-                        ),
+                    ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _collapsedGroups.add(exerciseGroup.id)),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(PhosphorIconsRegular.caretUp, size: 13, color: groupAccent),
                       ),
-                    ],
-                  ],
+                    ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => fit.removeRoutineExerciseGroup(_id, exerciseGroup.id),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(PhosphorIconsRegular.x, size: 13, color: groupAccent),
+                      ),
+                    ),
+                  ]),
                 ),
               ],
               if (inChain) ...[

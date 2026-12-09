@@ -641,17 +641,25 @@ mixin RoutinesState on FitCore, LibraryState {
   RoutineExerciseGroup? routineExerciseGroupFor(Routine routine, String slot) =>
       routine.exerciseGroups.where((group) => group.exerciseSlots.contains(slot)).firstOrNull;
 
-  /// Section assignment is visual-only and does not affect workout execution.
-  void setRoutineExerciseSection(String routineId, List<String> slots, String title) {
-    final routine = _routine(routineId);
-    if (routine == null) return;
-    final selected = slots.toSet();
-    if (selected.isEmpty) return;
+  /// Sections are visual containers. A group is always kept together when assigned.
+  List<String> _sectionMembers(Routine routine, Iterable<String> requested) {
+    final selected = requested.toSet();
     for (final group in routine.exerciseGroups) {
       if (group.exerciseSlots.any(selected.contains)) selected.addAll(group.exerciseSlots);
     }
-    final members = routine.exerciseIds.where(selected.contains).toList();
+    final seenExercises = <String>{};
+    return routine.exerciseIds.where((slot) {
+      if (!selected.contains(slot)) return false;
+      return seenExercises.add(slotExercise(slot));
+    }).toList();
+  }
+
+  void setRoutineExerciseSection(String routineId, List<String> slots, String title) {
+    final routine = _routine(routineId);
+    if (routine == null) return;
+    final members = _sectionMembers(routine, slots);
     if (members.isEmpty) return;
+    final selected = members.toSet();
     final first = routine.exerciseIds.indexWhere(selected.contains);
     final remaining = routine.exerciseIds.where((slot) => !selected.contains(slot)).toList();
     remaining.insertAll(first.clamp(0, remaining.length), members);
@@ -659,7 +667,35 @@ mixin RoutinesState on FitCore, LibraryState {
     final trimmed = title.trim();
     final name = trimmed.length > 60 ? trimmed.substring(0, 60) : trimmed;
     for (final slot in members) {
-      if (name.isEmpty) { routine.sections.remove(slot); } else { routine.sections[slot] = name; }
+      if (name.isEmpty) {
+        routine.sections.remove(slot);
+      } else {
+        routine.sections[slot] = name;
+      }
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void updateRoutineExerciseSection(
+      String routineId, String previousTitle, List<String> slots, String title) {
+    final routine = _routine(routineId);
+    if (routine == null) return;
+    final members = _sectionMembers(routine, slots);
+    for (final slot in routine.exerciseIds) {
+      if (routine.sections[slot] == previousTitle) routine.sections.remove(slot);
+    }
+    if (members.isNotEmpty && title.trim().isNotEmpty) {
+      final first = routine.exerciseIds.indexWhere(members.toSet().contains);
+      final selected = members.toSet();
+      final remaining = routine.exerciseIds.where((slot) => !selected.contains(slot)).toList();
+      remaining.insertAll(first.clamp(0, remaining.length), members);
+      routine.exerciseIds..clear()..addAll(remaining);
+      final trimmed = title.trim();
+      final name = trimmed.length > 60 ? trimmed.substring(0, 60) : trimmed;
+      for (final slot in members) {
+        routine.sections[slot] = name;
+      }
     }
     _persist();
     notifyListeners();
@@ -669,16 +705,17 @@ mixin RoutinesState on FitCore, LibraryState {
     final routine = _routine(routineId);
     if (routine == null) return;
     final selected = slots.toSet();
-    final members = routine.exerciseIds.where(selected.contains).toList();
+    final seenExercises = <String>{};
+    final members = routine.exerciseIds.where((slot) =>
+        selected.contains(slot) && seenExercises.add(slotExercise(slot))).toList();
     if (members.length < 2) return;
-    final firstMember = routine.exerciseIds.indexWhere(selected.contains);
-    final remaining = routine.exerciseIds.where((slot) => !selected.contains(slot)).toList();
+    final selectedMembers = members.toSet();
+    final firstMember = routine.exerciseIds.indexWhere(selectedMembers.contains);
+    final remaining = routine.exerciseIds.where((slot) => !selectedMembers.contains(slot)).toList();
     remaining.insertAll(firstMember.clamp(0, remaining.length), members);
-    routine.exerciseIds
-      ..clear()
-      ..addAll(remaining);
+    routine.exerciseIds..clear()..addAll(remaining);
     for (final group in routine.exerciseGroups) {
-      group.exerciseSlots.removeWhere(selected.contains);
+      group.exerciseSlots.removeWhere(selectedMembers.contains);
     }
     routine.exerciseGroups.removeWhere((group) => group.exerciseSlots.length < 2);
     var id = 'g${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
@@ -693,6 +730,33 @@ mixin RoutinesState on FitCore, LibraryState {
       members,
       rounds: rounds.clamp(1, 50),
     ));
+    _persist();
+    notifyListeners();
+  }
+
+  void updateRoutineExerciseGroup(
+      String routineId, String groupId, List<String> slots, String title, int rounds) {
+    final routine = _routine(routineId);
+    final group = routine?.exerciseGroups.where((item) => item.id == groupId).firstOrNull;
+    if (routine == null || group == null) return;
+    final selected = slots.toSet();
+    final seenExercises = <String>{};
+    final members = routine.exerciseIds.where((slot) =>
+        selected.contains(slot) && seenExercises.add(slotExercise(slot))).toList();
+    if (members.length < 2) return;
+    final memberSet = members.toSet();
+    final first = routine.exerciseIds.indexWhere(memberSet.contains);
+    final remaining = routine.exerciseIds.where((slot) => !memberSet.contains(slot)).toList();
+    remaining.insertAll(first.clamp(0, remaining.length), members);
+    routine.exerciseIds..clear()..addAll(remaining);
+    for (final other in routine.exerciseGroups) {
+      if (other.id != groupId) other.exerciseSlots.removeWhere(memberSet.contains);
+    }
+    routine.exerciseGroups.removeWhere((item) => item.id != groupId && item.exerciseSlots.length < 2);
+    group.exerciseSlots..clear()..addAll(members);
+    final trimmed = title.trim();
+    group.title = trimmed.isEmpty ? t.newGroup : (trimmed.length > 60 ? trimmed.substring(0, 60) : trimmed);
+    group.rounds = rounds.clamp(1, 50);
     _persist();
     notifyListeners();
   }
