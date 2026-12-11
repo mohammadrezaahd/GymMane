@@ -194,7 +194,7 @@ class SessionScreen extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(_rowPad, 0, _rowPad, 10),
-                  child: _setsHeader(gc, mode, repsOnly, ex != null && (fit.isEachSide(ex.id) || fit.isSidedReps(ex.id)), exId: ex?.id),
+                  child: _setsHeader(gc, mode, repsOnly, ex != null && (fit.isEachSide(ex.id) || fit.isSidedReps(ex.id) || ex.sets.any((set) => set.repsR != null)), exId: ex?.id),
                 ),
                 for (int j = 0; j < (ex?.sets.length ?? 0); j++) ...[
                   _swipeSet(context, gc, exIdx, j, ex!.sets[j], locked,
@@ -486,7 +486,7 @@ class SessionScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-            child: _setsHeader(gc, mode, repsOnly, fit.isEachSide(ex.id) || fit.isSidedReps(ex.id), list: true, exId: ex.id),
+            child: _setsHeader(gc, mode, repsOnly, fit.isEachSide(ex.id) || fit.isSidedReps(ex.id) || ex.sets.any((set) => set.repsR != null), list: true, exId: ex.id),
           ),
           for (var j = 0; j < ex.sets.length; j++)
             _swipeSet(context, gc, i, j, ex.sets[j], locked,
@@ -1672,9 +1672,12 @@ class SessionScreen extends StatelessWidget {
         color: st.done ? gc.sageSoft : Colors.transparent,
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Row(children: [
-        SizedBox(
-          width: _numCol,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            SizedBox(
+              width: _numCol,
           child: Builder(
             builder: (ctx) => Semantics(
               button: true,
@@ -1745,7 +1748,23 @@ class SessionScreen extends StatelessWidget {
             ),
           ),
         ),
-      ]),
+          ]),
+          if (st.equipment?.trim().isNotEmpty == true || st.executionMode != ExecutionMode.normal)
+            Padding(
+              padding: EdgeInsetsDirectional.only(start: _numCol + gap, top: 2, bottom: 2),
+              child: Text(
+                [
+                  if (st.executionMode == ExecutionMode.each) t.eachSide,
+                  if (st.executionMode == ExecutionMode.pair) t.pairSetting,
+                  if (st.equipment?.trim().isNotEmpty == true) st.equipment!,
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.f(10.5, weight: FontWeight.w600, color: gc.textSecondary),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
