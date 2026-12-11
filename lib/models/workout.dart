@@ -2,6 +2,13 @@ import 'route_track.dart';
 
 enum SetKind { normal, warmup, drop, failure, restPause, cluster }
 
+enum ExecutionMode { normal, each, pair }
+
+ExecutionMode executionModeFrom(Object? raw) {
+  final i = (raw as num?)?.toInt() ?? 0;
+  return ExecutionMode.values[i.clamp(0, ExecutionMode.values.length - 1)];
+}
+
 SetKind setKindFrom(Object? raw) {
   final i = (raw as num?)?.toInt() ?? 0;
   return SetKind.values[i.clamp(0, SetKind.values.length - 1)];
@@ -206,12 +213,23 @@ class BodyweightEntry {
 }
 
 class PlannedSet {
-  const PlannedSet({this.reps, this.repsMax, this.weightKg, this.kind = SetKind.normal, this.sec, this.km});
+  const PlannedSet({
+    this.reps,
+    this.repsMax,
+    this.weightKg,
+    this.equipment,
+    this.executionMode = ExecutionMode.normal,
+    this.kind = SetKind.normal,
+    this.sec,
+    this.km,
+  });
   final int? reps;
   final int? repsMax;
 
   String? get repsLabel => reps == null ? null : (repsMax != null && repsMax! > reps! ? '$reps-$repsMax' : '$reps');
   final double? weightKg;
+  final String? equipment;
+  final ExecutionMode executionMode;
   final SetKind kind;
   final int? sec;
   final double? km;
@@ -221,6 +239,9 @@ class PlannedSet {
     int? repsMax,
     bool clearRange = false,
     double? weightKg,
+    String? equipment,
+    bool clearEquipment = false,
+    ExecutionMode? executionMode,
     SetKind? kind,
     int? sec,
     double? km,
@@ -230,6 +251,8 @@ class PlannedSet {
         reps: reps ?? this.reps,
         repsMax: clearRange ? null : (repsMax ?? this.repsMax),
         weightKg: autoWeight ? null : (weightKg ?? this.weightKg),
+        equipment: clearEquipment ? null : (equipment ?? this.equipment),
+        executionMode: executionMode ?? this.executionMode,
         kind: kind ?? this.kind,
         sec: sec ?? this.sec,
         km: km ?? this.km,
@@ -239,6 +262,8 @@ class PlannedSet {
         if (reps != null) 'r': reps,
         if (repsMax != null) 'rm': repsMax,
         if (weightKg != null) 'w': weightKg,
+        if (equipment != null && equipment!.trim().isNotEmpty) 'eq': equipment,
+        if (executionMode != ExecutionMode.normal) 'em': executionMode.index,
         if (kind != SetKind.normal) 'k': kind.index,
         if (sec != null) 't': sec,
         if (km != null) 'km': km,
@@ -247,6 +272,8 @@ class PlannedSet {
         reps: (j['r'] as num?)?.toInt(),
         repsMax: (j['rm'] as num?)?.toInt(),
         weightKg: (j['w'] as num?)?.toDouble(),
+        equipment: (j['eq'] as String?)?.trim(),
+        executionMode: executionModeFrom(j['em']),
         kind: setKindFrom(j['k']),
         sec: (j['t'] as num?)?.toInt(),
         km: (j['km'] as num?)?.toDouble(),
