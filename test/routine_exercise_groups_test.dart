@@ -29,6 +29,13 @@ void main() {
     expect(restored.equipment, 'dumbbell');
     expect(restored.executionMode, ExecutionMode.each);
 
+    final routine = Routine('routine', 'Power', ['squat'], plan: {
+      'squat': [planned],
+    });
+    final restoredRoutine = Routine.fromJson(routine.toJson());
+    expect(restoredRoutine.plan['squat']!.single.equipment, 'dumbbell');
+    expect(restoredRoutine.plan['squat']!.single.executionMode, ExecutionMode.each);
+
     const paired = PlannedSet(
       reps: 10,
       weightKg: 5,
