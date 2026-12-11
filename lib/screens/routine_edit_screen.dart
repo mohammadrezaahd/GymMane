@@ -467,6 +467,9 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         if (p.km != null) fit.distanceValue(p.km!),
         if (p.sec != null) durationLabel(p.sec!),
         if (p.reps != null) p.repsLabel!,
+        if (p.executionMode == ExecutionMode.each) t.eachSide,
+        if (p.executionMode == ExecutionMode.pair) t.pairSetting,
+        if (p.equipment?.trim().isNotEmpty == true) p.equipment!,
         if (p.weightKg != null) fit.weightValue(p.weightKg!),
       ].join(' × ');
       final tag = setKindTag(p.kind);
@@ -1812,46 +1815,114 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       _ => [reps, if (!repsOnly) weight],
     };
     final tag = setKindTag(p.kind);
+    Widget modeChip(String label, ExecutionMode mode) {
+      final selected = p.executionMode == mode;
+      return Pressable(
+        scale: 0.98,
+        onTap: () => edit(i, p.copyWith(
+          executionMode: selected ? ExecutionMode.normal : mode,
+        )),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? gc.accent.withValues(alpha: 0.14) : gc.bgRaised2,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: selected ? gc.accent.withValues(alpha: 0.45) : Colors.transparent),
+          ),
+          child: Text(label,
+              style: AppTheme.f(10.5, weight: FontWeight.w700,
+                  color: selected ? gc.accent : gc.textSecondary)),
+        ),
+      );
+    }
+
+    Widget equipmentChip() => Pressable(
+          scale: 0.98,
+          onTap: () async {
+            final value = await askText(
+              sheet,
+              title: t.equipmentLabel,
+              initial: p.equipment ?? '',
+              hint: t.equipmentLabel,
+              allowEmpty: true,
+            );
+            if (value == null) return;
+            final next = value.trim();
+            edit(i, p.copyWith(equipment: next, clearEquipment: next.isEmpty));
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(10)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(PhosphorIconsRegular.barbell, size: 13, color: gc.textSecondary),
+              const SizedBox(width: 6),
+              Text(
+                p.equipment?.trim().isNotEmpty == true ? p.equipment! : t.equipmentLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textSecondary),
+              ),
+            ]),
+          ),
+        );
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(children: [
-        Semantics(
-          button: true,
-          label: '${t.setType} · ${setKindLabel(p.kind)}',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () async {
-              final kind = await askSetKind(sheet, p.kind);
-              if (kind != null) edit(i, p.copyWith(kind: kind));
-            },
-            child: Container(
-              width: 40,
-              height: 34,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: gc.bgRaised2,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                    color: p.kind == SetKind.normal ? Colors.transparent : setKindColor(gc, p.kind)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Semantics(
+              button: true,
+              label: '${t.setType} · ${setKindLabel(p.kind)}',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () async {
+                  final kind = await askSetKind(sheet, p.kind);
+                  if (kind != null) edit(i, p.copyWith(kind: kind));
+                },
+                child: Container(
+                  width: 40,
+                  height: 34,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: gc.bgRaised2,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                        color: p.kind == SetKind.normal ? Colors.transparent : setKindColor(gc, p.kind)),
+                  ),
+                  child: Text(p.kind == SetKind.warmup ? tag : (tag.isEmpty ? '$number' : '$number$tag'),
+                      style: AppTheme.f(12.5, weight: FontWeight.w700, color: setKindColor(gc, p.kind))),
+                ),
               ),
-              child: Text(p.kind == SetKind.warmup ? tag : (tag.isEmpty ? '$number' : '$number$tag'),
-                  style: AppTheme.f(12.5, weight: FontWeight.w700, color: setKindColor(gc, p.kind))),
             ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        for (final c in cells) ...[c, const SizedBox(width: 6)],
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: plan.length > 1 ? () => save([...plan]..removeAt(i)) : null,
-          child: SizedBox(
-            width: 30,
-            height: 34,
-            child: Icon(PhosphorIconsRegular.x,
-                size: 14, color: plan.length > 1 ? gc.textTertiary : Colors.transparent),
-          ),
-        ),
-      ]),
+            const SizedBox(width: 8),
+            for (final c in cells) ...[c, const SizedBox(width: 6)],
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: plan.length > 1 ? () => save([...plan]..removeAt(i)) : null,
+              child: SizedBox(
+                width: 30,
+                height: 34,
+                child: Icon(PhosphorIconsRegular.x,
+                    size: 14, color: plan.length > 1 ? gc.textTertiary : Colors.transparent),
+              ),
+            ),
+          ]),
+          if (mode != 'cardio' && p.kind != SetKind.warmup) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                equipmentChip(),
+                modeChip(t.eachSide, ExecutionMode.each),
+                modeChip(t.pairSetting, ExecutionMode.pair),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 
