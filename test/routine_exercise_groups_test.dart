@@ -16,6 +16,32 @@ void main() {
     setAppLanguage('en');
   });
 
+  test('planned sets persist equipment, each-side and paired execution without breaking old data', () {
+    const planned = PlannedSet(
+      reps: 8,
+      weightKg: 20,
+      equipment: 'dumbbell',
+      executionMode: ExecutionMode.each,
+    );
+    final restored = PlannedSet.fromJson(planned.toJson());
+    expect(restored.reps, 8);
+    expect(restored.weightKg, 20);
+    expect(restored.equipment, 'dumbbell');
+    expect(restored.executionMode, ExecutionMode.each);
+
+    const paired = PlannedSet(
+      reps: 10,
+      weightKg: 5,
+      equipment: 'dumbbell',
+      executionMode: ExecutionMode.pair,
+    );
+    expect(PlannedSet.fromJson(paired.toJson()).executionMode, ExecutionMode.pair);
+
+    final legacy = PlannedSet.fromJson({'r': 5, 'w': 40});
+    expect(legacy.executionMode, ExecutionMode.normal);
+    expect(legacy.equipment, isNull);
+  });
+
   test('routine groups persist and run round by round with one working set per movement', () {
     final routineId = fit.createRoutine('Upper circuit');
     final ids = fit.allExercises.take(3).map((exercise) => exercise.id).toList();
