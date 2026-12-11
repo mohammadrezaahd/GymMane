@@ -1373,7 +1373,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                       spacing: 7,
                       runSpacing: 7,
                       children: [
-                        executionChip(t.eachSide, ExecutionMode.each),
+                        if (mode.isEmpty) executionChip(t.eachSide, ExecutionMode.each),
                         executionChip(t.pairSetting, ExecutionMode.pair),
                       ],
                     ),
