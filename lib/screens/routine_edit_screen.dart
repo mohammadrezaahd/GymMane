@@ -467,8 +467,6 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
         if (p.km != null) fit.distanceValue(p.km!),
         if (p.sec != null) durationLabel(p.sec!),
         if (p.reps != null) p.repsLabel!,
-        if (p.executionMode == ExecutionMode.each) t.eachSide,
-        if (p.executionMode == ExecutionMode.pair) t.pairSetting,
         if (p.equipment?.trim().isNotEmpty == true) p.equipment!,
         if (p.weightKg != null) fit.weightValue(p.weightKg!),
       ].join(' × ');
@@ -476,8 +474,11 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       return [if (tag.isNotEmpty) tag, if (load.isNotEmpty) load].join(' ');
     }
 
+    final executionMode = work.firstOrNull?.executionMode ?? ExecutionMode.normal;
     final parts = <String>[
       if (warm > 0) '$warm ${setKindTag(SetKind.warmup)}',
+      if (executionMode == ExecutionMode.each) t.eachSide,
+      if (executionMode == ExecutionMode.pair) t.pairSetting,
       for (final p in work.take(4)) one(p),
       if (work.length > 4) '…',
     ].where((s) => s.trim().isNotEmpty).toList();
@@ -1278,6 +1279,31 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
             }
           }
           void edit(int i, PlannedSet p) => save([...plan]..[i] = p);
+          final executionMode =
+              plan.where((set) => set.kind != SetKind.warmup).firstOrNull?.executionMode ?? ExecutionMode.normal;
+          Widget executionChip(String label, ExecutionMode modeValue) {
+            final selected = executionMode == modeValue;
+            return Pressable(
+              scale: 0.98,
+              onTap: () => save([
+                for (final set in plan)
+                  set.kind == SetKind.warmup
+                      ? set
+                      : set.copyWith(executionMode: selected ? ExecutionMode.normal : modeValue),
+              ]),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: selected ? gc.accent.withValues(alpha: 0.14) : gc.bgRaised2,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: selected ? gc.accent.withValues(alpha: 0.45) : Colors.transparent),
+                ),
+                child: Text(label,
+                    style: AppTheme.f(11.5, weight: FontWeight.w700,
+                        color: selected ? gc.accent : gc.textSecondary)),
+              ),
+            );
+          }
           var working = 0;
           return Container(
             padding: sheetPad(sheet),
@@ -1341,6 +1367,17 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                   ],
                   const SizedBox(height: 16),
                   _planHeader(gc, mode, repsOnly),
+                  if (mode != 'cardio') ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: [
+                        executionChip(t.eachSide, ExecutionMode.each),
+                        executionChip(t.pairSetting, ExecutionMode.pair),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   for (var i = 0; i < plan.length; i++)
                     _planRow(sheet, gc, plan, i, plan[i].kind == SetKind.warmup ? 0 : ++working, mode,
@@ -1815,27 +1852,6 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
       _ => [reps, if (!repsOnly) weight],
     };
     final tag = setKindTag(p.kind);
-    Widget modeChip(String label, ExecutionMode mode) {
-      final selected = p.executionMode == mode;
-      return Pressable(
-        scale: 0.98,
-        onTap: () => edit(i, p.copyWith(
-          executionMode: selected ? ExecutionMode.normal : mode,
-        )),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            color: selected ? gc.accent.withValues(alpha: 0.14) : gc.bgRaised2,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: selected ? gc.accent.withValues(alpha: 0.45) : Colors.transparent),
-          ),
-          child: Text(label,
-              style: AppTheme.f(10.5, weight: FontWeight.w700,
-                  color: selected ? gc.accent : gc.textSecondary)),
-        ),
-      );
-    }
-
     Widget equipmentChip() => Pressable(
           scale: 0.98,
           onTap: () async {
@@ -1914,11 +1930,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
             Wrap(
               spacing: 6,
               runSpacing: 6,
-              children: [
-                equipmentChip(),
-                modeChip(t.eachSide, ExecutionMode.each),
-                modeChip(t.pairSetting, ExecutionMode.pair),
-              ],
+              children: [equipmentChip()],
             ),
           ],
         ],
