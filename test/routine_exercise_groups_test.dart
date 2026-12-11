@@ -59,6 +59,36 @@ void main() {
     expect(pairedLog.volume, 100);
   });
 
+  test('routine prescriptions carry each-side and paired equipment into the live session', () {
+    final exercise = fit.allExercises.firstWhere((item) => fit.modeOf(item.id).isEmpty);
+    final routineId = fit.createRoutine('Strength details');
+    fit.toggleRoutineExercise(routineId, exercise.id);
+    fit.setPlannedSets(routineId, exercise.id, const [
+      PlannedSet(
+        reps: 8,
+        weightKg: 20,
+        equipment: 'dumbbell',
+        executionMode: ExecutionMode.each,
+      ),
+      PlannedSet(
+        reps: 10,
+        weightKg: 5,
+        equipment: 'dumbbell',
+        executionMode: ExecutionMode.pair,
+      ),
+    ]);
+
+    fit.startRoutine(fit.routines.single);
+    final sets = fit.session!.exercises.single.sets;
+    expect(sets, hasLength(2));
+    expect(sets[0].repsR, 8);
+    expect(sets[0].executionMode, ExecutionMode.each);
+    expect(sets[0].equipment, 'dumbbell');
+    expect(sets[1].executionMode, ExecutionMode.pair);
+    expect(sets[1].equipment, 'dumbbell');
+    expect(sets[1].logged.volume, 100);
+  });
+
   test('routine groups persist and run round by round with one working set per movement', () {
     final routineId = fit.createRoutine('Upper circuit');
     final ids = fit.allExercises.take(3).map((exercise) => exercise.id).toList();
