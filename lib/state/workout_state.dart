@@ -319,6 +319,9 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
         sec: !warm && hold != null ? hold : p.sec ?? b.sec,
         km: p.km ?? b.km,
         goal: own || warm || p.repsMax == null ? null : p.repsLabel,
+        repsR: !warm && p.executionMode == ExecutionMode.each ? (own ? b.reps : p.reps ?? b.reps) : null,
+        equipment: warm ? null : p.equipment,
+        executionMode: warm ? ExecutionMode.normal : p.executionMode,
       ));
     }
     return out;
