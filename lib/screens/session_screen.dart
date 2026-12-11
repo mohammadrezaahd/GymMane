@@ -1524,7 +1524,7 @@ class SessionScreen extends StatelessWidget {
     }
 
     final exId = fit.session!.exercises[exIdx].id;
-    final sided = fit.isSidedReps(exId);
+    final sided = fit.isSidedReps(exId) || st.repsR != null;
     Widget repsLeft() => step(
           gc,
           '${st.reps}',
