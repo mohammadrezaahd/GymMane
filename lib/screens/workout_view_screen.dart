@@ -206,6 +206,18 @@ class _ExerciseCard extends StatelessWidget {
             RecordBadge(label: sentenceCase(t.personalRecord), size: 16),
           ],
         ]),
+        if (x.executionMode != ExecutionMode.normal || x.equipment?.trim().isNotEmpty == true)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 30, top: 3),
+            child: Text(
+              [
+                if (x.executionMode == ExecutionMode.each) t.eachSide,
+                if (x.executionMode == ExecutionMode.pair) t.pairSetting,
+                if (x.equipment?.trim().isNotEmpty == true) x.equipment!,
+              ].join(' · '),
+              style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textSecondary, height: 1.35),
+            ),
+          ),
         if (x.note.isNotEmpty)
           Padding(
             padding: const EdgeInsetsDirectional.only(start: 30, top: 3),
