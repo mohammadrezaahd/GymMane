@@ -40,6 +40,23 @@ void main() {
     final legacy = PlannedSet.fromJson({'r': 5, 'w': 40});
     expect(legacy.executionMode, ExecutionMode.normal);
     expect(legacy.equipment, isNull);
+
+    final activeSet = SessionSet(
+      8,
+      20,
+      false,
+      repsR: 8,
+      equipment: 'dumbbell',
+      executionMode: ExecutionMode.each,
+    );
+    final restoredActiveSet = SessionSet.fromJson(activeSet.toJson());
+    expect(restoredActiveSet.repsR, 8);
+    expect(restoredActiveSet.equipment, 'dumbbell');
+    expect(restoredActiveSet.executionMode, ExecutionMode.each);
+    expect(restoredActiveSet.logged.executionMode, ExecutionMode.each);
+
+    final pairedLog = LoggedSet(10, 5, executionMode: ExecutionMode.pair);
+    expect(pairedLog.volume, 100);
   });
 
   test('routine groups persist and run round by round with one working set per movement', () {
