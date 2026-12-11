@@ -31,11 +31,21 @@ double Function(String id, double weight, DateTime day)? setLoad;
 
 class LoggedSet {
   LoggedSet(this.reps, this.weight,
-      {this.kind = SetKind.normal, this.rpe, this.sec, this.km, this.note = '', this.left, this.right});
+      {this.kind = SetKind.normal,
+      this.rpe,
+      this.sec,
+      this.km,
+      this.note = '',
+      this.left,
+      this.right,
+      this.equipment,
+      this.executionMode = ExecutionMode.normal});
   final int reps;
   final int? left;
   final int? right;
   final String note;
+  final String? equipment;
+  final ExecutionMode executionMode;
   final double weight;
   final SetKind kind;
   final double? rpe;
@@ -45,7 +55,8 @@ class LoggedSet {
   bool get counts => kind != SetKind.warmup;
   bool get sided => left != null && right != null;
   double? get rir => rpe == null ? null : 10 - rpe!;
-  double get volume => counts ? (sided ? left! + right! : reps) * weight : 0;
+  double get volume =>
+      counts ? (sided ? left! + right! : reps) * weight * (executionMode == ExecutionMode.pair ? 2 : 1) : 0;
 
   double get oneRm {
     if (!counts || reps <= 0) return 0;
@@ -63,6 +74,8 @@ class LoggedSet {
         if (sec != null) 't': sec,
         if (km != null) 'km': km,
         if (note.isNotEmpty) 'n': note,
+        if (equipment != null && equipment!.trim().isNotEmpty) 'eq': equipment,
+        if (executionMode != ExecutionMode.normal) 'em': executionMode.index,
       };
   factory LoggedSet.fromJson(Map<String, dynamic> j) => LoggedSet(
         (j['r'] as num).toInt(),
@@ -73,6 +86,8 @@ class LoggedSet {
         km: (j['km'] as num?)?.toDouble(),
         note: j['n'] as String? ?? '',
         left: (j['rl'] as num?)?.toInt(),
+        equipment: (j['eq'] as String?)?.trim(),
+        executionMode: executionModeFrom(j['em']),
         right: (j['rr'] as num?)?.toInt(),
       );
 }
@@ -113,7 +128,8 @@ class LoggedExercise {
       final reps = x.sided ? x.left! + x.right! : x.reps;
       if (reps <= 0) return s;
       final kg = load == null ? x.weight : load(id, x.weight, day);
-      return s + reps * kg * (!x.sided && paired ? 2 : 1);
+      final multiplier = x.executionMode == ExecutionMode.pair ? 2 : (!x.sided && paired ? 2 : 1);
+      return s + reps * kg * multiplier;
     });
   }
   double get topWeight {
