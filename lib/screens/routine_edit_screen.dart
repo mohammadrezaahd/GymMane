@@ -44,7 +44,8 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
   late final Set<String> _seen = {...?fit.activeRoutine?.exerciseIds};
   final Set<String> _collapsedSections = {};
   final Set<String> _collapsedGroups = {};
-  bool _classic = !kIsWeb;
+  // The structured editor is the default on web and phone, not Wear.
+  bool _classic = !(kIsWeb || fit.structuredRoutinePlayerEnabled);
 
   @override
   void dispose() {
