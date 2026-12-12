@@ -310,7 +310,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
         ])),
         TextButton.icon(onPressed: () => setState(() => _details = !_details),
           icon: Icon(show ? Icons.expand_less : Icons.edit_outlined, size: 17),
-          label: Text(show ? t.coahosCopy(CoahosCopy.values) : t.fastAdjust)),
+          label: Text(show ? t.coahosCopy(CoahosCopy.actualValues) : t.fastAdjust)),
       ]),
       if (show) ...[
         const SizedBox(height: 12),
