@@ -188,7 +188,7 @@ class StartSheet extends StatelessWidget {
   }
 
   void _startRoutine(BuildContext context, Routine routine) {
-    if (kIsWeb && day != null) {
+    if (kIsWeb && day != null && !DateUtils.isSameDay(day, DateTime.now())) {
       final navigator = Navigator.of(context, rootNavigator: true);
       Navigator.of(context).pop();
       if (navigator.mounted) openRoutineLogEditor(navigator.context, routine, day: day);

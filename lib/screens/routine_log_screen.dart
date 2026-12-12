@@ -412,6 +412,7 @@ class _LogEditorState extends State<_LogEditor> {
         routineId: widget.routineId, templateName: widget.templateName, day: _day,
         targets: widget.targets, actuals: _actuals, skipped: _skipped, minutes: minutes, note: _note.text,
         previousAnchor: widget.original?.date,
+        timing: widget.original?.routineLog?.timing,
       );
       if (!fit.saveStructuredWorkout(entry, replacing: widget.original)) {
         setState(() { _saving = false; _error = 'The log could not be saved. Reopen it and try again.'; });
@@ -498,12 +499,12 @@ class _LogEditorState extends State<_LogEditor> {
                       padding: const EdgeInsets.all(14),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         Wrap(spacing: 12, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                          OutlinedButton.icon(onPressed: _pickDate, icon: const Icon(Icons.calendar_today_outlined, size: 17),
+                          OutlinedButton.icon(onPressed: widget.original?.routineLog?.timing != null ? null : _pickDate, icon: const Icon(Icons.calendar_today_outlined, size: 17),
                             label: Text(_date(context, _day))),
                           SizedBox(width: 175, child: TextField(
-                            controller: _minutes, onChanged: (_) => _update(() {}),
+                            controller: _minutes, readOnly: widget.original?.routineLog?.timing != null, onChanged: (_) => _update(() {}),
                             keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(labelText: 'Duration (min)', hintText: 'Optional', border: OutlineInputBorder()),
+                            decoration: InputDecoration(labelText: widget.original?.routineLog?.timing != null ? 'Measured duration' : 'Duration (min)', hintText: 'Optional', border: const OutlineInputBorder()),
                           )),
                         ]),
                         const SizedBox(height: 12),
@@ -723,6 +724,7 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
   Widget build(BuildContext context) {
     final session = widget.session;
     final details = session.routineLog!;
+    final timing = details.timing;
     final targets = _savedTargets(session);
     final actuals = _savedActuals(session);
     final skipped = {for (final m in details.missed) if (m.skipped) m.target.sequence};
@@ -758,9 +760,17 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                 ('Completed sets', '${actuals.length}/${targets.length}'),
                 ('Reps recorded', '$reps'),
                 ('Volume', fit.volumeLabel(session.volume)),
-                ('Duration', session.durationSec == 0 ? 'Not set' : '${session.durationSec ~/ 60} min'),
+                ('Duration', timing != null ? _clockLabel(timing.totalMs) : session.durationSec == 0 ? 'Not set' : '${session.durationSec ~/ 60} min'),
               ]),
               const SizedBox(height: 12),
+              if (timing != null) ...[
+                const SizedBox(height: 8),
+                _TimingSummary(timing: timing),
+                const SizedBox(height: 12),
+              ] else ...[
+                Text('Manual log · movement and rest times not recorded', style: TextStyle(color: gc.textSecondary, fontSize: 12)),
+                const SizedBox(height: 8),
+              ],
               Text('${skipped.length} skipped · ${details.missed.length - skipped.length} unlogged',
                 style: TextStyle(color: gc.textSecondary)),
               if (details.note.isNotEmpty) ...[
@@ -802,6 +812,14 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                   Text(_location(target), style: TextStyle(fontSize: 11, color: gc.textSecondary)),
                   const SizedBox(height: 9),
                   _comparison(context, target, actual),
+                  if (timing != null && timing.movement(target.sequence) != null) ...[
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 16, runSpacing: 4, children: [
+                      Text('Work  ${_clockLabel(timing.movement(target.sequence)!.durationMs)}', style: TextStyle(fontWeight: FontWeight.w600, color: gc.text)),
+                      if (timing.restBefore(target.sequence) != null)
+                        Text('Rest before  ${_clockLabel(timing.restBefore(target.sequence)!)}', style: TextStyle(color: gc.textSecondary)),
+                    ]),
+                  ],
                   if (actual?.note.isNotEmpty == true) Padding(padding: const EdgeInsets.only(top: 8), child: Text(actual!.note)),
                 ]))),
                 const SizedBox(height: 8),
@@ -811,4 +829,52 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
       ))),
     ]));
   }
+}
+
+
+String _clockLabel(int ms) {
+  final seconds = ms ~/ 1000;
+  final mm = (seconds ~/ 60 % 60).toString().padLeft(2, '0');
+  final ss = (seconds % 60).toString().padLeft(2, '0');
+  return seconds >= 3600 ? '${seconds ~/ 3600}:$mm:$ss' : '$mm:$ss';
+}
+
+class _TimingSummary extends StatelessWidget {
+  const _TimingSummary({required this.timing});
+  final RoutineRunTiming timing;
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    final total = timing.totalMs;
+    return _Panel(child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(timing.demo ? 'DEMO TIMING · NOT MEASURED' : 'SESSION TIMING',
+          style: TextStyle(color: gc.accent, fontSize: 11, letterSpacing: 1.1, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 12),
+        if (total > 0) ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(height: 10, child: Row(children: [
+          if (timing.setupMs > 0) Expanded(flex: timing.setupMs, child: ColoredBox(color: gc.textTertiary)),
+          if (timing.workMs > 0) Expanded(flex: timing.workMs, child: ColoredBox(color: gc.sage)),
+          if (timing.restMs > 0) Expanded(flex: timing.restMs, child: ColoredBox(color: gc.accent)),
+          if (timing.closingMs > 0) Expanded(flex: timing.closingMs, child: ColoredBox(color: gc.textTertiary)),
+        ]))),
+        const SizedBox(height: 10),
+        Wrap(spacing: 18, runSpacing: 8, children: [
+          _timeMetric('Work', timing.workMs, gc.sage),
+          _timeMetric('Between movements', timing.restMs, gc.accent),
+          _timeMetric('Setup', timing.setupMs, gc.textSecondary),
+          _timeMetric('Closing', timing.closingMs, gc.textSecondary),
+        ]),
+        const SizedBox(height: 8),
+        Text('Rest is the interval from End to the next Start. Setup and closing are included in total duration.',
+          style: TextStyle(fontSize: 11, height: 1.4, color: gc.textSecondary)),
+      ]),
+    ));
+  }
+
+  Widget _timeMetric(String name, int ms, Color color) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+    const SizedBox(width: 6),
+    Text('$name  ${_clockLabel(ms)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+  ]);
 }

@@ -4,7 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:app_settings/app_settings.dart';
-import 'package:flutter/foundation.dart' show listEquals, setEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -43,6 +43,8 @@ import '../services/supplement_reminder.dart';
 import '../services/train_reminder.dart';
 import '../services/voice_coach.dart';
 import '../services/workout_import.dart';
+import '../services/active_routine.dart';
+import '../services/routine_log.dart';
 
 part 'awards_state.dart';
 part 'circuit_state.dart';
@@ -208,6 +210,7 @@ class FitState extends FitCore
       loadHealth((data['health'] as Map?)?.cast<String, dynamic>());
       loadCircuits(data['circuits'] as List?);
       _restoreLiveSession(data);
+      _restoreActiveRoutine(data);
     }
     _stampMemberSince();
     _seedCalculatorsFromProfile();
@@ -744,6 +747,7 @@ class FitState extends FitCore
         'recovery': recoveryJson(),
         'health': healthJson(),
         if (circuits.isNotEmpty) 'circuits': circuitsJson(),
+        if (activeRoutineRun != null) 'activeRoutine': activeRoutineRun!.toJson(),
         if (session != null && !session!.complete) ...{
           'live': session!.toJson(),
           'liveStart': _runningSince?.toIso8601String(),
@@ -791,6 +795,7 @@ class FitState extends FitCore
     RestAlarm.instance.cancel();
     ProgressReminder.instance.cancel();
     session = null;
+    activeRoutineRun = null;
     _runningSince = null;
     _elapsedBefore = 0;
     sessionPaused = false;
@@ -1037,6 +1042,8 @@ class FitState extends FitCore
     loadHealth((map['health'] as Map?)?.cast<String, dynamic>());
     loadCircuits(map['circuits'] as List?);
     _seedCalculatorsFromProfile();
+    activeRoutineRun = null;
+    _restoreActiveRoutine(map);
     _loading = false;
     _persist();
     syncTrainReminder();

@@ -137,6 +137,7 @@ LoggedSession buildRoutineLog({
   int minutes = 0,
   String note = '',
   DateTime? previousAnchor,
+  RoutineRunTiming? timing,
 }) {
   final date = DateTime(day.year, day.month, day.day);
   final now = DateTime.now();
@@ -147,6 +148,9 @@ LoggedSession buildRoutineLog({
   if (ids.length != targets.length ||
       actuals.keys.any((id) => !ids.contains(id) || skipped.contains(id)) ||
       skipped.any((id) => !ids.contains(id))) throw ArgumentError('Invalid target selection');
+  if (timing != null && timing.movements.any((m) => !ids.contains(m.sequence))) {
+    throw ArgumentError('Timing does not belong to this workout');
+  }
   final logged = <LoggedExercise>[];
   final misses = <RoutineLogMiss>[];
   RoutineLogTarget? previous;
@@ -172,10 +176,10 @@ LoggedSession buildRoutineLog({
       ? previousAnchor
       : DateTime(date.year, date.month, date.day, now.hour, now.minute, now.second, now.millisecond, now.microsecond);
   return LoggedSession(
-    anchor,
-    minutes * 60, logged,
+    timing == null ? anchor : DateTime.fromMillisecondsSinceEpoch(timing.endMs),
+    timing == null ? minutes * 60 : timing.totalMs ~/ 1000, logged,
     routineId: routineId,
     name: templateName,
-    routineLog: RoutineLogDetails(day: date, templateName: templateName, note: note.trim(), missed: misses),
+    routineLog: RoutineLogDetails(day: date, templateName: templateName, note: note.trim(), missed: misses, timing: timing),
   );
 }

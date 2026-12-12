@@ -7,6 +7,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   String trainStep = 'select';
   String? trainKind;
   WorkoutSession? session;
+  ActiveRoutineRun? activeRoutineRun;
+  String? activeRoutineError;
   Timer? _sessionTimer;
   Timer? _restTimer;
   DateTime? _runningSince;
@@ -205,6 +207,10 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   void startRoutine(Routine r, {DateTime? on}) {
     if (_backToParked()) return;
+    if (kIsWeb && (on == null || _dayKey(on) == _dayKey(DateTime.now()))) {
+      _startActiveRoutine(r);
+      return;
+    }
     final groupsBySlot = <String, RoutineExerciseGroup>{
       for (final group in r.exerciseGroups)
         for (final slot in group.exerciseSlots) slot: group,
@@ -269,6 +275,77 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       routineId: r.id,
       on: on,
     );
+  }
+
+  void _startActiveRoutine(Routine r) {
+    if (activeRoutineRun != null) {
+      pushRoute('active-routine');
+      return;
+    }
+    if (session != null && !session!.complete) {
+      stepBackIntoSession();
+      return;
+    }
+    activeRoutineError = null;
+    try {
+      final targets = routineLogTargets(r, exerciseById: exerciseById,
+        modeOf: modeOf, setCount: (slot) => routineSets(r, slot));
+      if (targets.isEmpty) return;
+      final now = DateTime.now();
+      activeRoutineRun = ActiveRoutineRun(
+        routineId: r.id, templateName: routineTitle(r), day: _dayKey(now),
+        startMs: now.millisecondsSinceEpoch, targets: targets,
+      );
+    } on StateError catch (error) {
+      activeRoutineError = error.message.toString();
+    }
+    pushRoute('active-routine');
+    persistNow();
+  }
+
+  void _restoreActiveRoutine(Map<String, dynamic> data) {
+    if (!kIsWeb || session != null && !session!.complete) return;
+    activeRoutineRun = null;
+    activeRoutineError = null;
+    final raw = data['activeRoutine'];
+    if (raw is! Map) return;
+    try {
+      activeRoutineRun = ActiveRoutineRun.fromJson(raw.cast<String, dynamic>());
+      // A saved session with this exact live-clock identity must not be added twice.
+      final run = activeRoutineRun!;
+      if (sessions.any((s) => s.routineId == run.routineId &&
+          s.routineLog?.timing?.startMs == run.startMs)) {
+        activeRoutineRun = null;
+        return;
+      }
+    } catch (error) {
+      debugPrint('Active routine recovery failed: $error');
+      activeRoutineError = 'This workout draft could not be restored. Your saved workouts remain unchanged.';
+    }
+    resetRoute('active-routine');
+  }
+
+  void discardActiveRoutine() {
+    activeRoutineRun = null;
+    activeRoutineError = null;
+    persistNow();
+    goHome();
+  }
+
+  bool saveActiveRoutine() {
+    final run = activeRoutineRun;
+    if (run == null || run.phase != RoutineRunPhase.finished || run.actuals.isEmpty) return false;
+    final entry = run.toSession();
+    // Clear the draft before the history persistence call, so both mutations
+    // are serialized in the same store write. Roll back on validation failure.
+    activeRoutineRun = null;
+    if (!saveStructuredWorkout(entry)) {
+      activeRoutineRun = run;
+      return false;
+    }
+    goHome();
+    openWorkout(entry);
+    return true;
   }
 
   ({int n, int of}) blockOf(SessionExercise e) {

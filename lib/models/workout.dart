@@ -377,28 +377,108 @@ class RoutineLogMiss {
   );
 }
 
+
+/// A measured movement has its own wall-clock interval, independent of the
+/// prescription and of the duration field used by time-based exercises.
+/// Epoch milliseconds make intervals independent of timezone and UI refreshes.
+class RoutineMovementTiming {
+  RoutineMovementTiming(this.sequence, this.startMs, this.endMs) {
+    if (sequence < 0 || startMs < 0 || endMs < startMs) {
+      throw ArgumentError('Invalid movement interval');
+    }
+  }
+
+  final int sequence, startMs, endMs;
+  int get durationMs => endMs - startMs;
+
+  Map<String, dynamic> toJson() => {'i': sequence, 'start': startMs, 'end': endMs};
+  factory RoutineMovementTiming.fromJson(Map<String, dynamic> j) => RoutineMovementTiming(
+    (j['i'] as num).toInt(), (j['start'] as num).toInt(), (j['end'] as num).toInt(),
+  );
+}
+
+/// Snapshot of the live clock. The gap between consecutive movement intervals
+/// is rest, including any time spent entering actuals. Setup and closing time
+/// are explicitly separate, so work + rest + setup + closing = session duration.
+class RoutineRunTiming {
+  RoutineRunTiming({required this.startMs, required this.endMs,
+    required List<RoutineMovementTiming> movements, this.demo = false})
+    : movements = List.unmodifiable(movements) {
+    if (startMs < 0 || endMs < startMs || endMs - startMs > 86400000 || movements.isEmpty) {
+      throw ArgumentError('Invalid session interval');
+    }
+    var previousEnd = startMs;
+    var previousSequence = -1;
+    for (final m in this.movements) {
+      if (m.sequence <= previousSequence || m.startMs < previousEnd || m.endMs > endMs) {
+        throw ArgumentError('Movement intervals must be ordered and non-overlapping');
+      }
+      previousEnd = m.endMs;
+      previousSequence = m.sequence;
+    }
+  }
+
+  final int startMs, endMs;
+  final List<RoutineMovementTiming> movements;
+  final bool demo;
+
+  int get totalMs => endMs - startMs;
+  int get workMs => movements.fold<int>(0, (n, m) => n + m.durationMs);
+  int get setupMs => movements.first.startMs - startMs;
+  int get closingMs => endMs - movements.last.endMs;
+  int get restMs => totalMs - workMs - setupMs - closingMs;
+
+  RoutineMovementTiming? movement(int sequence) =>
+    movements.where((m) => m.sequence == sequence).firstOrNull;
+
+  int? restBefore(int sequence) {
+    for (var i = 0; i < movements.length; i++) {
+      if (movements[i].sequence == sequence) {
+        return i == 0 ? null : movements[i].startMs - movements[i - 1].endMs;
+      }
+    }
+    return null;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'start': startMs, 'end': endMs,
+    'moves': movements.map((m) => m.toJson()).toList(),
+    if (demo) 'demo': true,
+  };
+  factory RoutineRunTiming.fromJson(Map<String, dynamic> j) => RoutineRunTiming(
+    startMs: (j['start'] as num).toInt(),
+    endMs: (j['end'] as num).toInt(),
+    movements: [for (final item in j['moves'] as List)
+      RoutineMovementTiming.fromJson((item as Map).cast<String, dynamic>())],
+    demo: j['demo'] == true,
+  );
+}
+
 /// Date-only manual logs do not imply an exact workout time. Completed actuals
 /// are kept in the existing LoggedExercise/LoggedSet list; only missed targets
 /// are stored here. This keeps statistics and history on one source of truth.
 class RoutineLogDetails {
   RoutineLogDetails({required DateTime day, required this.templateName,
-    this.note = '', List<RoutineLogMiss> missed = const []})
+    this.note = '', List<RoutineLogMiss> missed = const [], this.timing})
     : day = DateTime(day.year, day.month, day.day),
       missed = List.unmodifiable(missed);
 
   final DateTime day;
   final String templateName, note;
   final List<RoutineLogMiss> missed;
+  final RoutineRunTiming? timing;
 
   Map<String, dynamic> toJson() => {
     'day': day.toIso8601String(), 'name': templateName,
     if (note.isNotEmpty) 'note': note,
     if (missed.isNotEmpty) 'missed': missed.map((m) => m.toJson()).toList(),
+    if (timing != null) 'timing': timing!.toJson(),
   };
   factory RoutineLogDetails.fromJson(Map<String, dynamic> j) => RoutineLogDetails(
     day: DateTime.parse(j['day'] as String),
     templateName: j['name'] as String? ?? '',
     note: j['note'] as String? ?? '',
+    timing: j['timing'] is Map ? RoutineRunTiming.fromJson((j['timing'] as Map).cast<String, dynamic>()) : null,
     missed: [for (final item in (j['missed'] as List?) ?? const [])
       RoutineLogMiss.fromJson((item as Map).cast<String, dynamic>())],
   );

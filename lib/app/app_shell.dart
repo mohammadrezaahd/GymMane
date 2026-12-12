@@ -29,6 +29,7 @@ import '../screens/recovery_screen.dart';
 import '../screens/routes_screen.dart';
 import '../screens/routine_edit_screen.dart';
 import '../screens/routine_log_screen.dart';
+import '../screens/active_routine_screen.dart';
 import '../screens/routines_screen.dart';
 import '../screens/session_screen.dart';
 import '../screens/start_sheet.dart';
@@ -430,6 +431,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
       builder: (context, _) {
         if (!fit.onboarded) {
           return const OnboardingScreen();
+        }
+        if (fit.activeRoutineRun != null || fit.route == 'active-routine') {
+          return ActiveRoutineScreen(key: ValueKey(fit.activeRoutineRun?.startMs), run: fit.activeRoutineRun);
         }
         final wide = DesktopScope.wideFor(MediaQuery.sizeOf(context).width);
         final parked = fit.sessionParked && fit.showNav && !wide;
