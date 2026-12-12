@@ -68,6 +68,10 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
       - name: SDK and locked dependencies
         run: |
           sdkmanager "platforms;android-36" "build-tools;$BUILD_TOOLS_VERSION"
@@ -131,8 +135,33 @@ jobs:
         with:
           name: coahos-unsigned-candidate
           path: candidate
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: '12266719'
+          packages: 'platform-tools'
       - name: SDK signing tools
         run: sdkmanager "build-tools;$BUILD_TOOLS_VERSION"
+      - name: Enforce previous release identity and strictly increasing version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SIGNER: ${{ vars.COAHOS_SIGNER_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(cat candidate/version.txt)"
+          code="${version##*+}"
+          [[ "$code" =~ ^[1-9][0-9]*$ ]]
+          expected="$(printf '%s' "$EXPECTED_SIGNER" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[] | select(.tagName | startswith("coahos-v")) | .tagName')"
+          for tag in $tags; do
+            previous="$(mktemp -d)"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern release-manifest.json --dir "$previous"
+            jq -e --arg package "$PACKAGE_ID" --arg signer "$expected" --argjson code "$code" \
+              '.packageId == $package and .signerSha256 == $signer and (.versionCode | type == "number") and .versionCode < $code' \
+              "$previous/release-manifest.json" >/dev/null
+            rm -rf "$previous"
+          done
       - name: Verify pinned signer and stage signed APK
         shell: bash
         env:

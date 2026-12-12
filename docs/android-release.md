@@ -50,7 +50,7 @@ The Build & Release workflow creates unsigned universal APK/AAB artifacts on a
 push to release/coahos-android. To stage a signed draft, dispatch that same
 workflow on that branch with sign=true and tag=coahos-v0.1.0 (later versions use
 their own tag). It requires both build and tests, rejects missing keys,
-checks package/version/certificate and emits checksums. The resulting signed
+checks package/version/certificate, requires a versionCode higher than every previous coahOS release with the same signer, and emits checksums. The resulting signed
 draft is not automatically published.
 
 Before publishing, verify exact SHA and artifact checksum, perform Android
