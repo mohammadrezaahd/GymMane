@@ -549,7 +549,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                     controller: title,
                     autofocus: existingTitle == null,
                     textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(hintText: t.coahosCopy(CoahosCopy.eGWarmup)),
+                    decoration: InputDecoration(hintText: t.coahosCopy(CoahosCopy.eGWarmup)),
                   ),
                   const SizedBox(height: 14),
                   Row(children: [
