@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../catalog/exercise_catalog.dart';
 import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../models/exercise.dart';
 import '../models/workout.dart';
 import '../state/fit_state.dart';
@@ -299,7 +300,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
           Expanded(child: _label(gc, t.exercisesWithCount(count))),
           if (routine.exerciseIds.isNotEmpty)
             GhostButton(
-              label: 'Section',
+              label: t.coahosCopy(CoahosCopy.section),
               icon: PhosphorIconsRegular.folderSimple,
               onTap: () => _createExerciseSection(routine),
             ),
@@ -548,11 +549,11 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                     controller: title,
                     autofocus: existingTitle == null,
                     textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(hintText: 'e.g. Warmup'),
+                    decoration: const InputDecoration(hintText: t.coahosCopy(CoahosCopy.eGWarmup)),
                   ),
                   const SizedBox(height: 14),
                   Row(children: [
-                    Expanded(child: Text('CONTENTS', style: AppTheme.f(11, weight: FontWeight.w800, color: gc.textTertiary, letterSpacing: 1))),
+                    Expanded(child: Text(t.coahosCopy(CoahosCopy.contents), style: AppTheme.f(11, weight: FontWeight.w800, color: gc.textTertiary, letterSpacing: 1))),
                     Text('${selected.length} items', style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
                   ]),
                   const SizedBox(height: 6),
@@ -658,7 +659,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                   ]),
                   const SizedBox(height: 12),
                   Row(children: [
-                    Expanded(child: Text('GROUP MEMBERS', style: AppTheme.f(11, weight: FontWeight.w800, color: gc.textTertiary, letterSpacing: 1))),
+                    Expanded(child: Text(t.coahosCopy(CoahosCopy.groupMembers), style: AppTheme.f(11, weight: FontWeight.w800, color: gc.textTertiary, letterSpacing: 1))),
                     Text('${selected.length}', style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
                   ]),
                   const SizedBox(height: 6),
