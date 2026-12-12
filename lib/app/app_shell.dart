@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../screens/about_screen.dart';
 import '../screens/ai_plan_screen.dart';
 import '../screens/compare_screen.dart';
@@ -1331,7 +1332,7 @@ class _Sidebar extends StatelessWidget {
         'exercises' => titleCase(t.exercises),
         'settings' => sentenceCase(t.profile),
         'routines' => titleCase(t.routines),
-        'workout-logs' => 'Workout logs',
+        'workout-logs' => t.coahosCopy(CoahosCopy.workoutLogs),
         'notes' => titleCase(t.journal),
         'tools' => titleCase(t.tools),
         'nutrition' => sentenceCase(t.nutrition),

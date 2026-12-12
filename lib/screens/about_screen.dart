@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../catalog/exercise_catalog.dart';
 import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -78,7 +79,7 @@ class AboutScreen extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textTertiary, height: 1.6)),
             const SizedBox(height: 20),
-            const Text('Based on GymMane by InlitX · GPL-3.0', textAlign: TextAlign.center),
+            Text(t.coahosCopy(CoahosCopy.basedOnGymmaneByInlitxGpl30), textAlign: TextAlign.center),
             const SizedBox(height: 8),
             _credits(gc),
           ];

@@ -15,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/desktop.dart';
 import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../config/coahos.dart';
 import '../models/profile.dart';
 import '../services/route_import.dart';
@@ -954,7 +955,7 @@ class SettingsScreen extends StatelessWidget {
         'widgets' => t.sectionWidgets,
         'beta' => t.sectionBeta,
         'data' => t.sectionData,
-        'about' => 'About coahOS',
+        'about' => t.coahosCopy(CoahosCopy.aboutCoahos),
         _ => titleCase(t.support),
       };
 
@@ -1059,7 +1060,7 @@ class SettingsScreen extends StatelessWidget {
         (t.starOnGithub, PhosphorIconsRegular.githubLogo),
         (t.buyCoffee, PhosphorIconsRegular.coffee),
       ]),
-      _Category('about', PhosphorIconsRegular.info, 'About coahOS', [('About coahOS', r)]),
+      _Category('about', PhosphorIconsRegular.info, t.coahosCopy(CoahosCopy.aboutCoahos), [(t.coahosCopy(CoahosCopy.aboutCoahos), r)]),
     ];
   }
 

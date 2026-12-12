@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 
 import '../models/exercise.dart';
 import '../models/workout.dart';
@@ -135,19 +137,19 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           initialValue: initial,
           autofocus: true,
           textCapitalization: TextCapitalization.words,
-          decoration: const InputDecoration(hintText: 'e.g. Warmup'),
+          decoration: InputDecoration(hintText: t.coahosCopy(CoahosCopy.eGWarmup)),
           onChanged: (text) => value = text,
           onFieldSubmitted: (_) {
             if (allowEmpty || value.trim().isNotEmpty) Navigator.pop(dialog, value.trim());
           },
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(t.cancel)),
           FilledButton(
             onPressed: () {
               if (allowEmpty || value.trim().isNotEmpty) Navigator.pop(dialog, value.trim());
             },
-            child: const Text('Apply'),
+            child: Text(t.coahosCopy(CoahosCopy.apply)),
           ),
         ],
       ),
@@ -177,7 +179,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           title: Text(title),
           content: Text(detail),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(t.cancel)),
             FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(action)),
           ],
         ),
@@ -235,7 +237,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
               ? all
               : all.where((ex) => fit.modeOf(ex.id).isNotEmpty == timed).toList();
           return AlertDialog(
-            title: const Text('Choose exercise'),
+            title: Text(t.coahosCopy(CoahosCopy.chooseExercise)),
             content: SizedBox(
               width: 520,
               height: (MediaQuery.sizeOf(context).height * .55).clamp(180.0, 460.0).toDouble(),
@@ -244,9 +246,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                   TextFormField(
                     initialValue: initial,
                     autofocus: true,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'Search name or alias',
+                      hintText: t.coahosCopy(CoahosCopy.searchNameOrAlias),
                       border: OutlineInputBorder(),
                     ),
                     onChanged: (value) => update(() => query = value),
@@ -259,7 +261,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                     ),
                   Expanded(
                     child: matches.isEmpty
-                        ? const Center(child: Text('No matching exercises. Try another name or create a custom exercise.'))
+                        ? Center(child: Text(t.coahosCopy(CoahosCopy.noMatchingExercisesTryAnotherNameOrCreate)))
                         : ListView.builder(
                             itemCount: matches.length,
                             itemBuilder: (_, i) {
@@ -276,7 +278,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                 ],
               ),
             ),
-            actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel'))],
+            actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(t.cancel))],
           );
         },
       ),
@@ -596,12 +598,12 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                       }
                     },
                     itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'match', child: Text('Choose exercise')),
-                      const PopupMenuItem(value: 'custom', child: Text('Create custom exercise')),
-                      if (grouped && i > 0) const PopupMenuItem(value: 'up', child: Text('Move up')),
-                      if (grouped && i + 1 < block.moves.length) const PopupMenuItem(value: 'down', child: Text('Move down')),
-                      const PopupMenuItem(value: 'duplicate', child: Text('Duplicate occurrence')),
-                      const PopupMenuItem(value: 'remove', child: Text('Remove')),
+                      PopupMenuItem(value: 'match', child: Text(t.coahosCopy(CoahosCopy.chooseExercise))),
+                      PopupMenuItem(value: 'custom', child: Text(t.coahosCopy(CoahosCopy.createCustomExercise))),
+                      if (grouped && i > 0) PopupMenuItem(value: 'up', child: Text(t.planMoveUp)),
+                      if (grouped && i + 1 < block.moves.length) PopupMenuItem(value: 'down', child: Text(t.planMoveDown)),
+                      PopupMenuItem(value: 'duplicate', child: Text(t.coahosCopy(CoahosCopy.duplicateOccurrence))),
+                      PopupMenuItem(value: 'remove', child: Text(t.coahosCopy(CoahosCopy.remove))),
                     ],
                     icon: const Icon(Icons.more_vert, size: 20),
                   ),
@@ -616,8 +618,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                     children: [
                       Text(ex == null ? 'Exercise not matched' : 'Target type does not match exercise',
                           style: TextStyle(color: gc.warn, fontSize: 12)),
-                      TextButton(onPressed: () => _resolve(move), child: const Text('Choose')),
-                      if (ex == null) TextButton(onPressed: () => _customMove(resolve: move), child: const Text('Create custom')),
+                      TextButton(onPressed: () => _resolve(move), child: Text(t.coahosCopy(CoahosCopy.choose))),
+                      if (ex == null) TextButton(onPressed: () => _customMove(resolve: move), child: Text(t.coahosCopy(CoahosCopy.createCustom))),
                     ],
                   ),
                 ),
@@ -649,7 +651,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
               _icon(Icons.add_circle_outline, 'More rounds', block.rounds! < 50
                   ? () => _change(() => block.rounds = block.rounds! + 1) : null),
             ] else ...[
-              Expanded(child: Text('EXERCISE', style: TextStyle(fontSize: 10, letterSpacing: 1, color: gc.textSecondary))),
+              Expanded(child: Text(t.noteExerciseLabel, style: TextStyle(fontSize: 10, letterSpacing: 1, color: gc.textSecondary))),
             ],
             PopupMenuButton<String>(
               tooltip: 'Block actions',
@@ -675,13 +677,13 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                   final destination = await showDialog<_Part>(
                     context: context,
                     builder: (dialog) => SimpleDialog(
-                      title: const Text('Move block to'),
+                      title: Text(t.coahosCopy(CoahosCopy.moveBlockTo)),
                       children: [
                         for (final other in _parts.where((p) => p != part))
                           SimpleDialogOption(onPressed: () => Navigator.pop(dialog, other),
                             child: Text(other.title ?? 'Outside section')),
                         SimpleDialogOption(onPressed: () => Navigator.pop(dialog, _Part(null)),
-                          child: const Text('Outside section · at end')),
+                          child: Text(t.coahosCopy(CoahosCopy.outsideSectionAtEnd))),
                       ],
                     ),
                   );
@@ -695,12 +697,12 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                 }
               },
               itemBuilder: (_) => [
-                if (i > 0) const PopupMenuItem(value: 'up', child: Text('Move block up')),
-                if (i + 1 < part.blocks.length) const PopupMenuItem(value: 'down', child: Text('Move block down')),
-                const PopupMenuItem(value: 'move', child: Text('Move to section')),
-                if (grouped) const PopupMenuItem(value: 'rename', child: Text('Rename group')),
-                if (grouped) const PopupMenuItem(value: 'rounds', child: Text('Set round count')),
-                const PopupMenuItem(value: 'remove', child: Text('Remove block')),
+                if (i > 0) PopupMenuItem(value: 'up', child: Text(t.coahosCopy(CoahosCopy.moveBlockUp))),
+                if (i + 1 < part.blocks.length) PopupMenuItem(value: 'down', child: Text(t.coahosCopy(CoahosCopy.moveBlockDown))),
+                PopupMenuItem(value: 'move', child: Text(t.coahosCopy(CoahosCopy.moveToSection))),
+                if (grouped) PopupMenuItem(value: 'rename', child: Text(t.groupRename)),
+                if (grouped) PopupMenuItem(value: 'rounds', child: Text(t.coahosCopy(CoahosCopy.setRoundCount))),
+                PopupMenuItem(value: 'remove', child: Text(t.coahosCopy(CoahosCopy.removeBlock))),
               ],
               icon: const Icon(Icons.more_horiz, size: 20),
             ),
@@ -711,8 +713,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
           Wrap(
             spacing: 8,
             children: [
-              TextButton.icon(onPressed: () => _addMove(part: part, block: block), icon: const Icon(Icons.add, size: 17), label: const Text('Add exercise')),
-              TextButton(onPressed: () => _customMove(part: part, block: block), child: const Text('Create custom')),
+              TextButton.icon(onPressed: () => _addMove(part: part, block: block), icon: const Icon(Icons.add, size: 17), label: Text(t.circuitAdd)),
+              TextButton(onPressed: () => _customMove(part: part, block: block), child: Text(t.coahosCopy(CoahosCopy.createCustom))),
             ],
           ),
       ],
@@ -773,11 +775,11 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                   }
                 },
                 itemBuilder: (_) => [
-                  if (i > 0) const PopupMenuItem(value: 'up', child: Text('Move section up')),
-                  if (i + 1 < _parts.length) const PopupMenuItem(value: 'down', child: Text('Move section down')),
-                  if (part.title != null) const PopupMenuItem(value: 'rename', child: Text('Rename section')),
-                  if (part.title != null) const PopupMenuItem(value: 'ungroup', child: Text('Remove section, keep blocks')),
-                  const PopupMenuItem(value: 'remove', child: Text('Remove all')),
+                  if (i > 0) PopupMenuItem(value: 'up', child: Text(t.coahosCopy(CoahosCopy.moveSectionUp))),
+                  if (i + 1 < _parts.length) PopupMenuItem(value: 'down', child: Text(t.coahosCopy(CoahosCopy.moveSectionDown))),
+                  if (part.title != null) PopupMenuItem(value: 'rename', child: Text(t.coahosCopy(CoahosCopy.renameSection))),
+                  if (part.title != null) PopupMenuItem(value: 'ungroup', child: Text(t.coahosCopy(CoahosCopy.removeSectionKeepBlocks))),
+                  PopupMenuItem(value: 'remove', child: Text(t.coahosCopy(CoahosCopy.removeAll))),
                 ],
               ),
             ],
@@ -788,15 +790,15 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
             if (part.blocks.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(8),
-                child: Text('Add the first exercise or repeat group.', style: TextStyle(color: gc.textSecondary)),
+                child: Text(t.coahosCopy(CoahosCopy.addTheFirstExerciseOrRepeatGroup), style: TextStyle(color: gc.textSecondary)),
               ),
             Wrap(
               spacing: 8,
               runSpacing: 4,
               children: [
-                OutlinedButton.icon(onPressed: () => _addMove(part: part), icon: const Icon(Icons.add, size: 17), label: const Text('Exercise')),
-                OutlinedButton.icon(onPressed: () => _addGroup(part), icon: const Icon(Icons.repeat, size: 17), label: const Text('Group')),
-                TextButton(onPressed: () => _customMove(part: part), child: const Text('Custom')),
+                OutlinedButton.icon(onPressed: () => _addMove(part: part), icon: const Icon(Icons.add, size: 17), label: Text(t.recapCardLift)),
+                OutlinedButton.icon(onPressed: () => _addGroup(part), icon: const Icon(Icons.repeat, size: 17), label: Text(t.routineGroup)),
+                TextButton(onPressed: () => _customMove(part: part), child: Text(t.custom)),
               ],
             ),
           ],
@@ -821,7 +823,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
               children: [
                 _icon(Icons.arrow_back, 'Back to routines', () => _leave()),
                 Expanded(
-                  child: Text('Routine builder', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: gc.text)),
+                  child: Text(t.coahosCopy(CoahosCopy.routineBuilder), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: gc.text)),
                 ),
                 PopupMenuButton<String>(
                   tooltip: 'Builder options',
@@ -831,11 +833,11 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                     if (value == 'expand') setState(() => _collapsed.clear());
                     if (value == 'collapse') setState(() => _collapsed.addAll(_parts));
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'import', child: Text('Paste structured routine')),
-                    PopupMenuItem(value: 'expand', child: Text('Expand all sections')),
-                    PopupMenuItem(value: 'collapse', child: Text('Collapse all sections')),
-                    PopupMenuItem(value: 'classic', child: Text('Classic editor & schedule')),
+                  itemBuilder: (_) => [
+                    PopupMenuItem(value: 'import', child: Text(t.coahosCopy(CoahosCopy.pasteStructuredRoutine))),
+                    PopupMenuItem(value: 'expand', child: Text(t.coahosCopy(CoahosCopy.expandAllSections))),
+                    PopupMenuItem(value: 'collapse', child: Text(t.coahosCopy(CoahosCopy.collapseAllSections))),
+                    PopupMenuItem(value: 'classic', child: Text(t.coahosCopy(CoahosCopy.classicEditorSchedule))),
                   ],
                 ),
               ],
@@ -854,7 +856,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                         controller: _name,
                         onChanged: (_) => _change(() {}),
                         style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, color: gc.text),
-                        decoration: const InputDecoration(labelText: 'Routine name', hintText: 'e.g. Power', border: OutlineInputBorder()),
+                        decoration: InputDecoration(labelText: 'Routine name', hintText: t.coahosCopy(CoahosCopy.eGPower), border: OutlineInputBorder()),
                       ),
                       const SizedBox(height: 10),
                       Text('$count movements · $total planned sets / rounds · ${_parts.where((p) => p.title != null).length} sections',
@@ -870,26 +872,26 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          OutlinedButton.icon(onPressed: _section, icon: const Icon(Icons.create_new_folder_outlined, size: 18), label: const Text('Section')),
-                          OutlinedButton.icon(onPressed: () => _addGroup(), icon: const Icon(Icons.repeat, size: 18), label: const Text('Group')),
-                          OutlinedButton.icon(onPressed: () => _addMove(), icon: const Icon(Icons.add, size: 18), label: const Text('Exercise')),
-                          TextButton.icon(onPressed: _import, icon: const Icon(Icons.content_paste, size: 17), label: const Text('Paste plan')),
+                          OutlinedButton.icon(onPressed: _section, icon: const Icon(Icons.create_new_folder_outlined, size: 18), label: Text(t.coahosCopy(CoahosCopy.section))),
+                          OutlinedButton.icon(onPressed: () => _addGroup(), icon: const Icon(Icons.repeat, size: 18), label: Text(t.routineGroup)),
+                          OutlinedButton.icon(onPressed: () => _addMove(), icon: const Icon(Icons.add, size: 18), label: Text(t.recapCardLift)),
+                          TextButton.icon(onPressed: _import, icon: const Icon(Icons.content_paste, size: 17), label: Text(t.coahosCopy(CoahosCopy.pastePlan))),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Text('Sections organize the plan. Groups repeat their movements in order. Exercises can also stand alone.',
+                      Text(t.coahosCopy(CoahosCopy.sectionsOrganizeThePlanGroupsRepeatTheirMovements),
                           style: TextStyle(fontSize: 12, height: 1.4, color: gc.textSecondary)),
                       const SizedBox(height: 12),
                       Wrap(spacing: 8, runSpacing: 8, children: [
                         FilledButton.tonalIcon(
                           onPressed: !_dirty && count > 0 ? () => openRoutineLogEditor(context, _source) : null,
                           icon: const Icon(Icons.event_note_outlined, size: 18),
-                          label: const Text('Log workout'),
+                          label: Text(t.coahosCopy(CoahosCopy.logWorkout)),
                         ),
                         TextButton.icon(onPressed: !_dirty ? () => fit.pushRoute('workout-logs') : null,
-                          icon: const Icon(Icons.history, size: 18), label: const Text('Workout logs')),
+                          icon: const Icon(Icons.history, size: 18), label: Text(t.coahosCopy(CoahosCopy.workoutLogs))),
                       ]),
-                      if (_dirty) Text('Save routine changes before creating a workout log.', style: TextStyle(color: gc.textSecondary, fontSize: 12)),
+                      if (_dirty) Text(t.coahosCopy(CoahosCopy.saveRoutineChangesBeforeCreatingAWorkoutLog), style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                       const SizedBox(height: 18),
                       if (_parts.isEmpty)
                         Container(
@@ -899,12 +901,12 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                             children: [
                               Icon(Icons.view_agenda_outlined, size: 36, color: gc.accent),
                               const SizedBox(height: 10),
-                              const Text('Build your first block', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                              Text(t.coahosCopy(CoahosCopy.buildYourFirstBlock), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
                               const SizedBox(height: 8),
-                              const Text('Add a section, a repeating group, or an exercise. Paste structured notation to start from a written plan.', textAlign: TextAlign.center),
+                              Text(t.coahosCopy(CoahosCopy.addASectionARepeatingGroupOrAn), textAlign: TextAlign.center),
                               const SizedBox(height: 14),
-                              FilledButton.icon(onPressed: _section, icon: const Icon(Icons.add), label: const Text('Add section')),
-                              TextButton(onPressed: _import, child: const Text('Paste a written plan')),
+                              FilledButton.icon(onPressed: _section, icon: const Icon(Icons.add), label: Text(t.coahosCopy(CoahosCopy.addSection))),
+                              TextButton(onPressed: _import, child: Text(t.coahosCopy(CoahosCopy.pasteAWrittenPlan))),
                             ],
                           ),
                         ),
@@ -929,9 +931,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    Expanded(child: OutlinedButton(onPressed: count == 0 ? null : () => _save(start: true), child: const Text('Save & start'))),
+                    Expanded(child: OutlinedButton(onPressed: count == 0 ? null : () => _save(start: true), child: Text(t.coahosCopy(CoahosCopy.saveStart)))),
                     const SizedBox(width: 8),
-                    Expanded(child: FilledButton(onPressed: () => _save(), child: const Text('Save routine'))),
+                    Expanded(child: FilledButton(onPressed: () => _save(), child: Text(t.coahosCopy(CoahosCopy.saveRoutine)))),
                   ],
                 ),
               ],
@@ -1096,7 +1098,7 @@ class _PrescriptionDialogState extends State<_PrescriptionDialog> {
                 onPressed: () => setState(() => _rows.add(_TargetDraft(
                   _rows.last.parse(widget.timed, widget.cardio) ?? const PlannedSet(), widget.timed))),
                 icon: const Icon(Icons.add),
-                label: const Text('Add set'),
+                label: Text(t.coahosCopy(CoahosCopy.addSet)),
               ),
             if (_error != null) Text(_error!, style: TextStyle(color: context.gc.danger)),
           ],
@@ -1104,8 +1106,8 @@ class _PrescriptionDialogState extends State<_PrescriptionDialog> {
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-      FilledButton(onPressed: _submit, child: const Text('Apply')),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
+      FilledButton(onPressed: _submit, child: Text(t.coahosCopy(CoahosCopy.apply))),
     ],
   );
 }
@@ -1138,7 +1140,7 @@ class _NotationDialogState extends State<_NotationDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Paste structured routine'),
+    title: Text(t.coahosCopy(CoahosCopy.pasteStructuredRoutine)),
     content: SizedBox(
       width: 570,
       child: SingleChildScrollView(
@@ -1146,7 +1148,7 @@ class _NotationDialogState extends State<_NotationDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('Use [ and ] for sections, # for section titles, and ( … ) * rounds for repeat groups. Use <eq …>, <each>, and <pair> for movement details.'),
+            Text(t.coahosCopy(CoahosCopy.useAndForSectionsForSectionTitlesAnd)),
             const SizedBox(height: 12),
             TextField(
               controller: _text,
@@ -1155,7 +1157,7 @@ class _NotationDialogState extends State<_NotationDialog> {
               style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
-                hintText: 'Name: Example\n[\n#Warmup\nRope jump: 3 min\n]\n(Squat <eq bar, plate 40kg> * 5) * 2',
+                hintText: coahosNotationExample,
               ),
               onChanged: (_) => setState(() { _parsed = null; _error = null; }),
             ),
@@ -1171,9 +1173,9 @@ class _NotationDialogState extends State<_NotationDialog> {
       ),
     ),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-      if (_parsed == null) FilledButton(onPressed: _parse, child: const Text('Preview'))
-      else FilledButton(onPressed: () => Navigator.pop(context, _parsed), child: const Text('Use draft')),
+      TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
+      if (_parsed == null) FilledButton(onPressed: _parse, child: Text(t.coahosCopy(CoahosCopy.preview)))
+      else FilledButton(onPressed: () => Navigator.pop(context, _parsed), child: Text(t.coahosCopy(CoahosCopy.useDraft))),
     ],
   );
 }

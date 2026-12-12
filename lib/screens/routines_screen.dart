@@ -6,6 +6,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../catalog/program_templates.dart';
 import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../models/workout.dart';
 import '../services/plan_pdf.dart';
 import '../state/fit_state.dart';
@@ -34,7 +35,7 @@ class RoutinesScreen extends StatelessWidget {
         titleSize: 22,
         actions: [
           if (fit.structuredRoutinePlayerEnabled) RoundAction(
-            label: 'Workout logs',
+            label: t.coahosCopy(CoahosCopy.workoutLogs),
             onTap: () => fit.pushRoute('workout-logs'),
             child: Icon(Icons.event_note_outlined, size: 18, color: gc.text),
           ),

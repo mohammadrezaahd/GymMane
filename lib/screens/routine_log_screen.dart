@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 
 import '../models/workout.dart';
 import '../services/routine_log.dart';
@@ -91,7 +93,7 @@ Future<bool> _confirm(BuildContext context, String title, String detail, String 
       builder: (dialog) => AlertDialog(
         title: Text(title), content: Text(detail),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(t.cancel)),
           FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(action)),
         ],
       ),
@@ -100,13 +102,13 @@ Future<bool> _confirm(BuildContext context, String title, String detail, String 
 Future<void> _pickRoutine(BuildContext context, {DateTime? day}) async {
   final routines = fit.activeRoutines.where((r) => r.exerciseIds.isNotEmpty).toList();
   if (routines.isEmpty) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Create a routine with exercises first.')));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.coahosCopy(CoahosCopy.createARoutineWithExercisesFirst))));
     return;
   }
   final routine = await showDialog<Routine>(
     context: context,
     builder: (dialog) => SimpleDialog(
-      title: const Text('Choose a workout template'),
+      title: Text(t.coahosCopy(CoahosCopy.chooseAWorkoutTemplate)),
       children: [
         for (final routine in routines)
           SimpleDialogOption(
@@ -129,6 +131,20 @@ Future<void> _pickRoutine(BuildContext context, {DateTime? day}) async {
   );
   if (routine != null && context.mounted) await openRoutineLogEditor(context, routine, day: day);
 }
+
+String _filterLabel(String value) => switch (value) {
+  'All dates' => t.coahosCopy(CoahosCopy.allDates),
+  'This month' => t.momentsThisMonth,
+  'Last 30 days' => t.radarTitle,
+  'All workouts' => t.coahosCopy(CoahosCopy.allWorkouts),
+  'Routine logs' => t.coahosCopy(CoahosCopy.routineLogs),
+  'All' => t.daysAll,
+  'Completed' => t.coahosCopy(CoahosCopy.completed),
+  'Skipped' => t.coahosCopy(CoahosCopy.skipped),
+  'Pending' => t.coahosCopy(CoahosCopy.pending),
+  'Unlogged' => t.coahosCopy(CoahosCopy.unlogged),
+  _ => value,
+};
 
 class WorkoutLogsScreen extends StatefulWidget {
   const WorkoutLogsScreen({super.key});
@@ -161,8 +177,8 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
         child: Row(children: [
           IconButton(tooltip: 'Back', onPressed: fit.popRoute, icon: const Icon(Icons.arrow_back)),
           const SizedBox(width: 4),
-          Expanded(child: Text('Workout logs', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: gc.text))),
-          FilledButton.icon(onPressed: () => _pickRoutine(context), icon: const Icon(Icons.add, size: 19), label: const Text('Log workout')),
+          Expanded(child: Text(t.coahosCopy(CoahosCopy.workoutLogs), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: gc.text))),
+          FilledButton.icon(onPressed: () => _pickRoutine(context), icon: const Icon(Icons.add, size: 19), label: Text(t.coahosCopy(CoahosCopy.logWorkout))),
         ]),
       ),
       Expanded(child: SingleChildScrollView(
@@ -170,11 +186,11 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
         child: Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1050),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('TRAINING JOURNAL', style: TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w700, color: gc.accent)),
+            Text(t.coahosCopy(CoahosCopy.trainingJournal), style: TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w700, color: gc.accent)),
             const SizedBox(height: 8),
-            Text('Your training, in detail', style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: gc.text)),
+            Text(t.coahosCopy(CoahosCopy.yourTrainingInDetail), style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: gc.text)),
             const SizedBox(height: 6),
-            Text('Record a routine for today or a past date. Review the actual repetitions, loads and time without changing your training template.',
+            Text(t.coahosCopy(CoahosCopy.recordARoutineForTodayOrAPast),
               style: TextStyle(color: gc.textSecondary, height: 1.5)),
             const SizedBox(height: 20),
             _StatStrip(values: [
@@ -184,15 +200,15 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
             ]),
             const SizedBox(height: 20),
             TextField(
-              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search routines or exercises', border: OutlineInputBorder()),
+              decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: t.coahosCopy(CoahosCopy.searchRoutinesOrExercises), border: OutlineInputBorder()),
               onChanged: (value) => setState(() => _query = value),
             ),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final value in ['All dates', 'This month', 'Last 30 days'])
-                ChoiceChip(label: Text(value), selected: _range == value, onSelected: (_) => setState(() => _range = value)),
+                ChoiceChip(label: Text(_filterLabel(value)), selected: _range == value, onSelected: (_) => setState(() => _range = value)),
               for (final value in ['All workouts', 'Routine logs'])
-                ChoiceChip(label: Text(value), selected: _type == value, onSelected: (_) => setState(() => _type = value)),
+                ChoiceChip(label: Text(_filterLabel(value)), selected: _type == value, onSelected: (_) => setState(() => _type = value)),
             ]),
             const SizedBox(height: 20),
             Text('${sessions.length} WORKOUTS', style: TextStyle(color: gc.textSecondary, fontWeight: FontWeight.w700, letterSpacing: 1, fontSize: 11)),
@@ -203,12 +219,12 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
                 child: Column(children: [
                   Icon(Icons.event_note_outlined, size: 42, color: gc.accent),
                   const SizedBox(height: 12),
-                  const Text('No workouts found', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text(t.coahosCopy(CoahosCopy.noWorkoutsFound), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   Text(fit.sessions.isEmpty ? 'Log your first completed workout from a routine template.' : 'Try a different search or date filter.',
                     textAlign: TextAlign.center, style: TextStyle(color: gc.textSecondary)),
                   const SizedBox(height: 14),
-                  FilledButton.icon(onPressed: () => _pickRoutine(context), icon: const Icon(Icons.add), label: const Text('Log a workout')),
+                  FilledButton.icon(onPressed: () => _pickRoutine(context), icon: const Icon(Icons.add), label: Text(t.logTitle)),
                 ]),
               )),
             for (final session in sessions) ...[
@@ -222,7 +238,7 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
                       width: 52, padding: const EdgeInsets.symmetric(vertical: 9),
                       decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(12)),
                       child: Column(children: [
-                        Text(['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][session.day.month - 1],
+                        Text(t.monthShort(session.day.month).toUpperCase(),
                           style: TextStyle(fontSize: 10, color: gc.accent, fontWeight: FontWeight.w700)),
                         Text('${session.day.day}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                       ]),
@@ -237,7 +253,7 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
                         Text('${session.setCount} working sets'),
                         if (session.volume > 0) Text(fit.volumeLabel(session.volume)),
                         if (session.durationSec > 0) Text('${session.durationSec ~/ 60} min'),
-                        if (session.routineLog != null) Text('Routine log', style: TextStyle(color: gc.accent)),
+                        if (session.routineLog != null) Text(t.coahosCopy(CoahosCopy.routineLog), style: TextStyle(color: gc.accent)),
                       ]),
                       if (session.exercises.isNotEmpty) ...[
                         const SizedBox(height: 8),
@@ -444,7 +460,7 @@ class _LogEditorState extends State<_LogEditor> {
               Text(_location(target), style: TextStyle(fontSize: 11, color: gc.textSecondary)),
             ])),
             const SizedBox(width: 8),
-            Text(state, style: TextStyle(color: tint, fontSize: 12, fontWeight: FontWeight.w700)),
+            Text(_filterLabel(state), style: TextStyle(color: tint, fontSize: 12, fontWeight: FontWeight.w700)),
           ]),
           const SizedBox(height: 10),
           _comparison(context, target, actual),
@@ -455,11 +471,11 @@ class _LogEditorState extends State<_LogEditor> {
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 5, children: [
             if (actual == null && !skipped && actualFromRoutineTarget(target) != null)
-              FilledButton.tonalIcon(onPressed: () => _useTarget(target), icon: const Icon(Icons.check, size: 17), label: const Text('Use target')),
+              FilledButton.tonalIcon(onPressed: () => _useTarget(target), icon: const Icon(Icons.check, size: 17), label: Text(t.coahosCopy(CoahosCopy.useTarget))),
             OutlinedButton.icon(onPressed: () => _edit(target), icon: const Icon(Icons.edit_outlined, size: 16),
-              label: Text(actual == null ? 'Enter actual' : 'Edit actual')),
-            if (actual == null && !skipped) TextButton(onPressed: () => _skip(target), child: const Text('Skip')),
-            if (actual != null || skipped) TextButton(onPressed: () => _reset(target), child: const Text('Reset')),
+              label: Text(actual == null ? t.coahosCopy(CoahosCopy.enterActual) : t.coahosCopy(CoahosCopy.editActual))),
+            if (actual == null && !skipped) TextButton(onPressed: () => _skip(target), child: Text(t.skip2)),
+            if (actual != null || skipped) TextButton(onPressed: () => _reset(target), child: Text(t.coahosCopy(CoahosCopy.reset))),
           ]),
         ]),
       )),
@@ -479,9 +495,9 @@ class _LogEditorState extends State<_LogEditor> {
       child: Scaffold(
         backgroundColor: gc.bg,
         appBar: AppBar(
-          title: Text(widget.original == null ? 'Log workout' : 'Edit workout log', style: const TextStyle(fontWeight: FontWeight.w800)),
+          title: Text(widget.original == null ? 'Log workout' : t.coahosCopy(CoahosCopy.editWorkoutLog), style: const TextStyle(fontWeight: FontWeight.w800)),
           leading: IconButton(tooltip: 'Close', onPressed: _close, icon: const Icon(Icons.close)),
-          actions: [TextButton(onPressed: _saving ? null : _save, child: const Text('Save log')), const SizedBox(width: 10)],
+          actions: [TextButton(onPressed: _saving ? null : _save, child: Text(t.coahosCopy(CoahosCopy.saveLog))), const SizedBox(width: 10)],
         ),
         body: SafeArea(top: false, child: Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1060),
@@ -493,7 +509,7 @@ class _LogEditorState extends State<_LogEditor> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text(widget.templateName, style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: gc.text)),
                     const SizedBox(height: 4),
-                    Text('Record what you actually did. Your routine remains unchanged.', style: TextStyle(color: gc.textSecondary)),
+                    Text(t.coahosCopy(CoahosCopy.recordWhatYouActuallyDidYourRoutineRemains), style: TextStyle(color: gc.textSecondary)),
                     const SizedBox(height: 16),
                     _Panel(child: Padding(
                       padding: const EdgeInsets.all(14),
@@ -504,12 +520,12 @@ class _LogEditorState extends State<_LogEditor> {
                           SizedBox(width: 175, child: TextField(
                             controller: _minutes, readOnly: widget.original?.routineLog?.timing != null, onChanged: (_) => _update(() {}),
                             keyboardType: TextInputType.number,
-                            decoration: InputDecoration(labelText: widget.original?.routineLog?.timing != null ? 'Measured duration' : 'Duration (min)', hintText: 'Optional', border: const OutlineInputBorder()),
+                            decoration: InputDecoration(labelText: widget.original?.routineLog?.timing != null ? t.coahosCopy(CoahosCopy.measuredDuration) : t.coahosCopy(CoahosCopy.durationMin), hintText: t.checkInSkip, border: const OutlineInputBorder()),
                           )),
                         ]),
                         const SizedBox(height: 12),
                         TextField(controller: _note, onChanged: (_) => _update(() {}), maxLines: 2,
-                          decoration: const InputDecoration(labelText: 'Workout notes (optional)', hintText: 'How did the workout go?', border: OutlineInputBorder())),
+                          decoration: InputDecoration(labelText: t.coahosCopy(CoahosCopy.workoutNotesOptional), hintText: t.coahosCopy(CoahosCopy.howDidTheWorkoutGo), border: OutlineInputBorder())),
                       ]),
                     )),
                     const SizedBox(height: 14),
@@ -522,15 +538,15 @@ class _LogEditorState extends State<_LogEditor> {
                     LinearProgressIndicator(value: progress, color: gc.accent, backgroundColor: gc.bgRaised2, minHeight: 5),
                     const SizedBox(height: 20),
                     TextField(onChanged: (value) => setState(() => _query = value),
-                      decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Find exercise', border: OutlineInputBorder())),
+                      decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: t.coahosCopy(CoahosCopy.findExercise), border: OutlineInputBorder())),
                     const SizedBox(height: 10),
                     Wrap(spacing: 8, runSpacing: 6, children: [
                       for (final state in ['All', 'Pending', 'Completed', 'Skipped'])
-                        ChoiceChip(label: Text(state), selected: _filter == state, onSelected: (_) => setState(() => _filter = state)),
+                        ChoiceChip(label: Text(_filterLabel(state)), selected: _filter == state, onSelected: (_) => setState(() => _filter = state)),
                     ]),
                     const SizedBox(height: 10),
                     Wrap(spacing: 8, runSpacing: 6, children: [
-                      ChoiceChip(label: const Text('All sections'), selected: _section == null, onSelected: (_) => setState(() => _section = null)),
+                      ChoiceChip(label: Text(t.coahosCopy(CoahosCopy.allSections)), selected: _section == null, onSelected: (_) => setState(() => _section = null)),
                       for (final section in sections)
                         ChoiceChip(label: Text(section), selected: _section == section, onSelected: (_) => setState(() => _section = section)),
                     ]),
@@ -540,11 +556,11 @@ class _LogEditorState extends State<_LogEditor> {
                       TextButton.icon(
                         onPressed: visible.any((t) => !_actuals.containsKey(t.sequence) && !_skipped.contains(t.sequence) && actualFromRoutineTarget(t) != null)
                           ? _confirmVisible : null,
-                        icon: const Icon(Icons.done_all, size: 18), label: const Text('Confirm visible targets'),
+                        icon: const Icon(Icons.done_all, size: 18), label: Text(t.coahosCopy(CoahosCopy.confirmVisibleTargets)),
                       ),
                     ]),
                     if (visible.isEmpty) Padding(padding: const EdgeInsets.all(24),
-                      child: Text('No sets match these filters.', textAlign: TextAlign.center, style: TextStyle(color: gc.textSecondary))),
+                      child: Text(t.coahosCopy(CoahosCopy.noSetsMatchTheseFilters), textAlign: TextAlign.center, style: TextStyle(color: gc.textSecondary))),
                   ]),
                 )),
                 SliverPadding(
@@ -572,7 +588,7 @@ class _LogEditorState extends State<_LogEditor> {
                   style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                 const SizedBox(height: 8),
                 FilledButton.icon(onPressed: _saving ? null : _save, icon: const Icon(Icons.save_outlined),
-                  label: Text(_saving ? 'Saving…' : 'Save workout log')),
+                  label: Text(_saving ? t.coahosCopy(CoahosCopy.saving) : t.coahosCopy(CoahosCopy.saveWorkoutLog))),
               ]),
             ),
           ]),
@@ -677,33 +693,33 @@ class _ActualDialogState extends State<_ActualDialog> {
           const SizedBox(height: 8),
           Text('Planned: ${_planned(target)}', style: TextStyle(color: gc.accent, fontWeight: FontWeight.w600)),
           Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _prefill,
-            icon: const Icon(Icons.content_copy, size: 15), label: const Text('Fill from plan'))),
+            icon: const Icon(Icons.content_copy, size: 15), label: Text(t.coahosCopy(CoahosCopy.fillFromPlan)))),
           if (target.timed)
-            _field('Actual seconds', _seconds, hint: target.plan.sec?.toString())
+            _field(t.coahosCopy(CoahosCopy.actualSeconds), _seconds, hint: target.plan.sec?.toString())
           else if (_each)
             Row(children: [
-              Expanded(child: _field('Left reps', _reps)), const SizedBox(width: 8),
-              Expanded(child: _field('Right reps', _right)),
+              Expanded(child: _field(t.coahosCopy(CoahosCopy.leftReps), _reps)), const SizedBox(width: 8),
+              Expanded(child: _field(t.coahosCopy(CoahosCopy.rightReps), _right)),
             ])
           else
-            _field('Actual reps', _reps, hint: target.plan.repsLabel),
+            _field(t.coahosCopy(CoahosCopy.actualReps), _reps, hint: target.plan.repsLabel),
           const SizedBox(height: 12),
-          _field(target.plan.executionMode == ExecutionMode.pair ? 'kg per implement' : 'Actual load (kg)', _weight, decimal: true),
+          _field(target.plan.executionMode == ExecutionMode.pair ? t.coahosCopy(CoahosCopy.kgPerImplement) : t.coahosCopy(CoahosCopy.actualLoadKg), _weight, decimal: true),
           Align(alignment: Alignment.centerLeft, child: TextButton(
-            onPressed: () => _weight.text = '0', child: const Text('No added load (0 kg)'))),
+            onPressed: () => _weight.text = '0', child: Text(t.coahosCopy(CoahosCopy.noAddedLoad0Kg)))),
           if (target.cardio) ...[
-            _field('Distance (km, optional)', _km, decimal: true), const SizedBox(height: 12),
+            _field(t.coahosCopy(CoahosCopy.distanceKmOptional), _km, decimal: true), const SizedBox(height: 12),
           ],
-          _field('RPE 1–10 (optional)', _rpe, decimal: true),
+          _field(t.coahosCopy(CoahosCopy.rpe110Optional), _rpe, decimal: true),
           const SizedBox(height: 12),
-          TextField(controller: _note, maxLines: 2, decoration: const InputDecoration(labelText: 'Set note (optional)', border: OutlineInputBorder())),
+          TextField(controller: _note, maxLines: 2, decoration: InputDecoration(labelText: t.coahosCopy(CoahosCopy.setNoteOptional), border: OutlineInputBorder())),
           if (_error != null) Padding(padding: const EdgeInsets.only(top: 10),
             child: Text(_error!, style: TextStyle(color: gc.danger))),
         ],
       ))),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        FilledButton.icon(onPressed: _submit, icon: const Icon(Icons.check, size: 18), label: const Text('Confirm actual')),
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
+        FilledButton.icon(onPressed: _submit, icon: const Icon(Icons.check, size: 18), label: Text(t.coahosCopy(CoahosCopy.confirmActual))),
       ],
     );
   }
@@ -742,8 +758,8 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         child: Row(children: [
           IconButton(tooltip: 'Back', onPressed: fit.popRoute, icon: const Icon(Icons.arrow_back)),
-          Expanded(child: Text('Workout detail', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: gc.text))),
-          OutlinedButton.icon(onPressed: () => _editSavedLog(context, session), icon: const Icon(Icons.edit_outlined, size: 17), label: const Text('Edit log')),
+          Expanded(child: Text(t.coahosCopy(CoahosCopy.workoutDetail), style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: gc.text))),
+          OutlinedButton.icon(onPressed: () => _editSavedLog(context, session), icon: const Icon(Icons.edit_outlined, size: 17), label: Text(t.coahosCopy(CoahosCopy.editLog))),
         ]),
       ),
       Expanded(child: Center(child: ConstrainedBox(
@@ -768,7 +784,7 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                 _TimingSummary(timing: timing),
                 const SizedBox(height: 12),
               ] else ...[
-                Text('Manual log · movement and rest times not recorded', style: TextStyle(color: gc.textSecondary, fontSize: 12)),
+                Text(t.coahosCopy(CoahosCopy.manualLogMovementAndRestTimesNotRecorded), style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                 const SizedBox(height: 8),
               ],
               Text('${skipped.length} skipped · ${details.missed.length - skipped.length} unlogged',
@@ -777,19 +793,19 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                 const SizedBox(height: 12),
                 _Panel(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('WORKOUT NOTES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: gc.accent)),
+                    Text(t.coahosCopy(CoahosCopy.workoutNotes), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: gc.accent)),
                     const SizedBox(height: 6), Text(details.note),
                   ]))),
               ],
               const SizedBox(height: 20),
               TextField(onChanged: (value) => setState(() => _query = value),
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search workout movements', border: OutlineInputBorder())),
+                decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: t.coahosCopy(CoahosCopy.searchWorkoutMovements), border: OutlineInputBorder())),
               const SizedBox(height: 10),
               Wrap(spacing: 8, runSpacing: 5, children: [
                 for (final value in ['All', 'Completed', 'Skipped', 'Unlogged'])
-                  ChoiceChip(label: Text(value), selected: _filter == value, onSelected: (_) => setState(() => _filter = value)),
+                  ChoiceChip(label: Text(_filterLabel(value)), selected: _filter == value, onSelected: (_) => setState(() => _filter = value)),
               ]),
-              if (visible.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No matching sets.')),
+              if (visible.isEmpty) Padding(padding: EdgeInsets.all(16), child: Text(t.coahosCopy(CoahosCopy.noMatchingSets))),
             ]),
           )),
           SliverPadding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
@@ -805,7 +821,7 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                   Row(children: [
                     Expanded(child: Text('${target.sequence + 1}. ${target.exerciseName}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))),
                     const SizedBox(width: 8),
-                    Text(actual != null ? 'Completed' : skipped.contains(target.sequence) ? 'Skipped' : 'Unlogged',
+                    Text(_filterLabel(actual != null ? 'Completed' : skipped.contains(target.sequence) ? 'Skipped' : 'Unlogged'),
                       style: TextStyle(color: actual != null ? gc.sage : gc.textSecondary, fontWeight: FontWeight.w700, fontSize: 12)),
                   ]),
                   const SizedBox(height: 4),
@@ -849,7 +865,7 @@ class _TimingSummary extends StatelessWidget {
     return _Panel(child: Padding(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(timing.demo ? 'DEMO TIMING · NOT MEASURED' : 'SESSION TIMING',
+        Text(timing.demo ? t.coahosCopy(CoahosCopy.demoTimingNotMeasured) : t.coahosCopy(CoahosCopy.sessionTiming),
           style: TextStyle(color: gc.accent, fontSize: 11, letterSpacing: 1.1, fontWeight: FontWeight.w800)),
         const SizedBox(height: 12),
         if (total > 0) ClipRRect(borderRadius: BorderRadius.circular(6), child: SizedBox(height: 10, child: Row(children: [
@@ -860,13 +876,13 @@ class _TimingSummary extends StatelessWidget {
         ]))),
         const SizedBox(height: 10),
         Wrap(spacing: 18, runSpacing: 8, children: [
-          _timeMetric('Work', timing.workMs, gc.sage),
-          _timeMetric('Between movements', timing.restMs, gc.accent),
-          _timeMetric('Setup', timing.setupMs, gc.textSecondary),
-          _timeMetric('Closing', timing.closingMs, gc.textSecondary),
+          _timeMetric(t.circuitWork, timing.workMs, gc.sage),
+          _timeMetric(t.coahosCopy(CoahosCopy.betweenMovements), timing.restMs, gc.accent),
+          _timeMetric(t.coahosCopy(CoahosCopy.setup), timing.setupMs, gc.textSecondary),
+          _timeMetric(t.coahosCopy(CoahosCopy.closing), timing.closingMs, gc.textSecondary),
         ]),
         const SizedBox(height: 8),
-        Text('Rest is the interval from End to the next Start. Setup and closing are included in total duration.',
+        Text(t.coahosCopy(CoahosCopy.restIsTheIntervalFromEndToThe),
           style: TextStyle(fontSize: 11, height: 1.4, color: gc.textSecondary)),
       ]),
     ));
