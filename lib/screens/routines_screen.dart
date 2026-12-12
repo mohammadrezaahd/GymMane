@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import '../app/desktop.dart';
 import '../widgets/body_map.dart';
 import 'package:flutter/services.dart';
@@ -34,7 +33,7 @@ class RoutinesScreen extends StatelessWidget {
         onBack: fit.backFromRoutines,
         titleSize: 22,
         actions: [
-          if (kIsWeb) RoundAction(
+          if (fit.structuredRoutinePlayerEnabled) RoundAction(
             label: 'Workout logs',
             onTap: () => fit.pushRoute('workout-logs'),
             child: Icon(Icons.event_note_outlined, size: 18, color: gc.text),

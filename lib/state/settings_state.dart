@@ -165,7 +165,9 @@ mixin SettingsState on FitCore, ToolsState, LibraryState {
   }
   bool lowEndAsked = false;
   bool startCountdown = true;
-  bool gamification = true;
+  bool _gamificationPreference = true;
+  bool get gamification => coahosAwardsEnabled && _gamificationPreference;
+  set gamification(bool value) => _gamificationPreference = value;
   bool passOn = true;
   bool logRpe = false;
   String effortScale = 'rpe';

@@ -101,6 +101,7 @@ mixin AwardsState on FitCore, StatsState, SettingsState {
 
   @override
   void refreshAwards({bool silent = false}) {
+    if (!coahosAwardsEnabled) return;
     var won = false;
     for (final id in AwardId.values) {
       if (hasAward(id) || awardValue(id) < awardGoal(id)) continue;
@@ -117,13 +118,14 @@ mixin AwardsState on FitCore, StatsState, SettingsState {
     notifyListeners();
   }
 
-  void goAwards() => pushRoute('awards');
+  void goAwards() { if (coahosAwardsEnabled) pushRoute('awards'); }
 
   void backFromAwards() => popRoute(fallback: 'settings');
 
   AwardId? get nextCelebration => !gamification || pendingAwards.isEmpty ? null : pendingAwards.first;
 
   void toggleGamification() {
+    if (!coahosAwardsEnabled) return;
     gamification = !gamification;
     if (!gamification) {
       awardsSeen.addAll(awards.keys);

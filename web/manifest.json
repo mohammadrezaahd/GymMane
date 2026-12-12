@@ -1,6 +1,6 @@
 {
-  "name": "GymMane",
-  "short_name": "GymMane",
+  "name": "coahOS",
+  "short_name": "coahOS",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
@@ -10,9 +10,17 @@
   "orientation": "any",
   "prefer_related_applications": false,
   "icons": [
-    { "src": "icons/Icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/Icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/Icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "icons/Icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/coahos.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/coahos-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
   ]
 }

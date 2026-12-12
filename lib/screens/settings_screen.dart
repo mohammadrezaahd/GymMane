@@ -15,6 +15,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../app/desktop.dart';
 import '../l10n/l10n.dart';
+import '../config/coahos.dart';
 import '../models/profile.dart';
 import '../services/route_import.dart';
 import '../widgets/hevy_paste_sheet.dart';
@@ -757,7 +758,7 @@ class SettingsScreen extends StatelessWidget {
                           ]),
                           hint: health(t.healthSettingHint)),
                     ),
-                  GestureDetector(
+                  if (coahosAwardsEnabled) GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: fit.toggleGamification,
                     child: _prefRow(gc, PhosphorIconsRegular.medal, t.gamificationSetting,
@@ -953,7 +954,7 @@ class SettingsScreen extends StatelessWidget {
         'widgets' => t.sectionWidgets,
         'beta' => t.sectionBeta,
         'data' => t.sectionData,
-        'about' => t.aboutGymmane,
+        'about' => 'About coahOS',
         _ => titleCase(t.support),
       };
 
@@ -1022,7 +1023,7 @@ class SettingsScreen extends StatelessWidget {
         (t.homeWeekStats, PhosphorIconsRegular.chartBar),
         (health(t.stepsSetting), PhosphorIconsRegular.footprints),
         (t.healthSetting, PhosphorIconsRegular.heartbeat),
-        (t.gamificationSetting, PhosphorIconsRegular.medal),
+        if (coahosAwardsEnabled) (t.gamificationSetting, PhosphorIconsRegular.medal),
         (t.gymPass, PhosphorIconsRegular.qrCode),
       ]),
       if (onMobile)
@@ -1058,7 +1059,7 @@ class SettingsScreen extends StatelessWidget {
         (t.starOnGithub, PhosphorIconsRegular.githubLogo),
         (t.buyCoffee, PhosphorIconsRegular.coffee),
       ]),
-      _Category('about', PhosphorIconsRegular.info, t.aboutGymmane, [(t.aboutGymmane, r)]),
+      _Category('about', PhosphorIconsRegular.info, 'About coahOS', [('About coahOS', r)]),
     ];
   }
 
@@ -1412,7 +1413,7 @@ class SettingsScreen extends StatelessWidget {
     }
     final stamp = DateTime.now().toIso8601String().split('T').first;
     await shareFile('gymmane-workouts-$stamp.csv', utf8Bytes(fit.exportCsv()),
-        mime: 'text/csv', subject: 'GymMane workouts');
+        mime: 'text/csv', subject: 'coahOS workouts');
   }
 
   Future<void> _clearWorkouts(BuildContext context) async {
@@ -1447,7 +1448,7 @@ class SettingsScreen extends StatelessWidget {
     final stamp = DateTime.now().toIso8601String().split('T').first;
     final zip = await buildBackupZip();
     if (!context.mounted) return;
-    await shareFile('gymmane-backup-$stamp.zip', zip, mime: 'application/zip', subject: 'GymMane backup');
+    await shareFile('gymmane-backup-$stamp.zip', zip, mime: 'application/zip', subject: 'coahOS backup');
   }
 
   Future<void> _importBackup(BuildContext context) async {
@@ -2459,7 +2460,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                   ),
                 ),
               ])),
-              _row(gc, t.pickBadge, _badgeDots(gc)),
+              if (coahosAwardsEnabled) _row(gc, t.pickBadge, _badgeDots(gc)),
             ]),
             const SizedBox(height: 12),
             _group(gc, [

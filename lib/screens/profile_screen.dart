@@ -8,6 +8,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../app/desktop.dart';
 import '../l10n/l10n.dart';
+import '../config/coahos.dart';
 import '../models/profile.dart';
 import '../services/food_library.dart';
 import '../services/media_store.dart';
@@ -939,7 +940,7 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
               overflow: TextOverflow.ellipsis,
               style: AppTheme.f(15.5, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.2)),
         ),
-        if (p.badge.isNotEmpty) ...[
+        if (coahosAwardsEnabled && p.badge.isNotEmpty) ...[
           const SizedBox(width: 5),
           Icon(PhosphorIconsFill.sealCheck, size: 14, color: badgeColor(p.badge), textDirection: TextDirection.ltr),
         ],
@@ -960,7 +961,7 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.f(24, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.3)),
             ),
-            if (p.badge.isNotEmpty) ...[
+            if (coahosAwardsEnabled && p.badge.isNotEmpty) ...[
               const SizedBox(width: 7),
               Icon(PhosphorIconsFill.sealCheck, size: 19, color: badgeColor(p.badge), textDirection: TextDirection.ltr),
             ],

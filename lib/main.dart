@@ -46,14 +46,15 @@ Future<void> main() async {
   ]);
   GraphicsMode.load();
   AppIcon.load();
+  final watch = await watchCheck;
+  _onWatch = watch;
+  fit.structuredRoutinePlayerEnabled = !watch;
   fit.loadFromStore();
   NfcTags.load();
   fit.syncPhotoReminder();
   fit.syncMeasureReminder();
   fit.syncTrainReminder();
 
-  final watch = await watchCheck;
-  _onWatch = watch;
   fit.addListener(_sessionSideEffects);
   _sessionSideEffects();
 
@@ -81,6 +82,6 @@ bool _onWatch = false;
 void _sessionSideEffects() {
   if (!_onWatch) LiveWorkout.sync();
   final live = fit.isSessionActive && fit.session?.manual == false;
-  ScreenAwake.keepOn(fit.keepScreenOn && live);
-  if (_onWatch) ScreenAwake.ongoing(live ? (fit.session!.name ?? 'GymMane') : null);
+  ScreenAwake.keepOn(fit.keepScreenOn && (live || fit.activeRoutineRun != null));
+  if (_onWatch) ScreenAwake.ongoing(live ? (fit.session!.name ?? 'coahOS') : null);
 }

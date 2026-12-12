@@ -2,6 +2,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../config/coahos.dart';
 
 class AppIconStyle {
   const AppIconStyle(this.id, this.design);
@@ -37,7 +38,7 @@ class AppIcon {
   static AppIconStyle get style => styles.firstWhere((s) => s.id == current.value, orElse: () => styles.first);
 
   static Future<void> load() async {
-    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
+    if (!coahosIconVariantsEnabled || kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
     try {
       current.value = await _channel.invokeMethod<String>('current') ?? 'default';
       available = true;

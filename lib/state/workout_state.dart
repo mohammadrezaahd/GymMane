@@ -7,6 +7,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   String trainStep = 'select';
   String? trainKind;
   WorkoutSession? session;
+  // Phone/web structured routine player; Wear keeps its existing dedicated UI.
+  bool structuredRoutinePlayerEnabled = false;
   ActiveRoutineRun? activeRoutineRun;
   String? activeRoutineError;
   Timer? _sessionTimer;
@@ -207,7 +209,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   void startRoutine(Routine r, {DateTime? on}) {
     if (_backToParked()) return;
-    if (kIsWeb && (on == null || _dayKey(on) == _dayKey(DateTime.now()))) {
+    if (structuredRoutinePlayerEnabled && (on == null || _dayKey(on) == _dayKey(DateTime.now()))) {
       _startActiveRoutine(r);
       return;
     }
@@ -304,7 +306,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   }
 
   void _restoreActiveRoutine(Map<String, dynamic> data) {
-    if (!kIsWeb || session != null && !session!.complete) return;
+    if (!structuredRoutinePlayerEnabled || session != null && !session!.complete) return;
     activeRoutineRun = null;
     activeRoutineError = null;
     final raw = data['activeRoutine'];
@@ -969,6 +971,10 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
   }
 
   bool _backToParked() {
+    if (activeRoutineRun != null) {
+      pushRoute('active-routine');
+      return true;
+    }
     if (!sessionParked) return false;
     stepBackIntoSession();
     return true;

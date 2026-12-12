@@ -1,7 +1,7 @@
 name: gymmane
-description: "GymMane — an offline, ad-free gym log for Android and iOS."
+description: "coahOS — structured training and workout journal."
 publish_to: 'none'
-version: 2.7.0+18
+version: 0.1.0+1
 
 environment:
   sdk: ^3.11.5

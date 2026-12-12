@@ -1412,7 +1412,7 @@ class _Sidebar extends StatelessWidget {
             ),
             const SizedBox(width: 11),
             Expanded(
-              child: Text('GymMane',
+              child: Text('coahOS',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.4)),
@@ -1435,7 +1435,7 @@ class _Sidebar extends StatelessWidget {
         const SizedBox(height: 18),
         for (final (id, icon, fill) in [
           ('routines', PhosphorIconsRegular.listChecks, PhosphorIconsFill.listChecks),
-          if (kIsWeb) ('workout-logs', PhosphorIconsRegular.calendarBlank, PhosphorIconsFill.calendarBlank),
+          if (fit.structuredRoutinePlayerEnabled) ('workout-logs', PhosphorIconsRegular.calendarBlank, PhosphorIconsFill.calendarBlank),
           ('notes', PhosphorIconsRegular.notebook, PhosphorIconsFill.notebook),
           ('tools', PhosphorIconsRegular.calculator, PhosphorIconsFill.calculator),
           if (fit.nutritionBeta) ('nutrition', PhosphorIconsRegular.forkKnife, PhosphorIconsFill.forkKnife),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
@@ -188,7 +187,7 @@ class StartSheet extends StatelessWidget {
   }
 
   void _startRoutine(BuildContext context, Routine routine) {
-    if (kIsWeb && day != null && !DateUtils.isSameDay(day, DateTime.now())) {
+    if (fit.structuredRoutinePlayerEnabled && day != null && !DateUtils.isSameDay(day, DateTime.now())) {
       final navigator = Navigator.of(context, rootNavigator: true);
       Navigator.of(context).pop();
       if (navigator.mounted) openRoutineLogEditor(navigator.context, routine, day: day);

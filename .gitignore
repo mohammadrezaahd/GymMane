@@ -73,3 +73,10 @@ site/
 # OS junk
 Thumbs.db
 desktop.ini
+
+# coahOS owner-controlled signing (never commit private keys)
+/android/coahos-signing.properties
+*.p12
+*.pfx
+*.aab
+/release-artifacts/

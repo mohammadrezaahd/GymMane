@@ -102,7 +102,7 @@ abstract class DayWidgetProvider : HomeWidgetProvider() {
     )
 
     companion object {
-        private const val ACTION_NEW_DAY = "com.gymmane.app.NEW_DAY"
+        private const val ACTION_NEW_DAY = "com.mohammadrezaahd.coahos.NEW_DAY"
         private val rollover = setOf(
             ACTION_NEW_DAY,
             Intent.ACTION_TIME_CHANGED,

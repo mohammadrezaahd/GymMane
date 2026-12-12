@@ -1,6 +1,5 @@
 import java.util.Properties
 import java.io.FileInputStream
-import com.android.build.gradle.internal.api.ApkVariantOutputImpl
 
 plugins {
     id("com.android.application")
@@ -9,10 +8,14 @@ plugins {
 }
 
 val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("key.properties")
+val keystorePropertiesFile = rootProject.file("coahos-signing.properties")
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
+val unsignedCandidate = System.getenv("COAHOS_UNSIGNED_CANDIDATE") == "1"
+val signingReady = keystorePropertiesFile.exists() &&
+    listOf("keyAlias", "keyPassword", "storeFile", "storePassword").all { !keystoreProperties.getProperty(it).isNullOrBlank() } &&
+    keystoreProperties.getProperty("storeFile")?.let { file(it).isFile } == true
 
 android {
     namespace = "com.gymmane.app"
@@ -30,7 +33,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.gymmane.app"
+        // Permanent product identity. Keep namespace for existing native bridge class names.
+        applicationId = "com.mohammadrezaahd.coahos"
         minSdk = 24
         targetSdk = 36
         versionCode = flutter.versionCode
@@ -42,7 +46,7 @@ android {
         includeInBundle = false
     }
 
-    if (keystorePropertiesFile.exists()) {
+    if (signingReady && !unsignedCandidate) {
         signingConfigs {
             create("release") {
                 keyAlias = keystoreProperties["keyAlias"] as String
@@ -55,23 +59,17 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (keystorePropertiesFile.exists()) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            // Never distribute an APK signed by Flutter's debug certificate.
+            signingConfig = if (signingReady && !unsignedCandidate) signingConfigs.getByName("release") else null
         }
     }
 }
 
-val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86_64" to 3)
-android.applicationVariants.configureEach {
-    val variant = this
-    variant.outputs.forEach { output ->
-        val abiVersionCode = abiCodes[output.filters.find { it.filterType == "ABI" }?.identifier]
-        if (abiVersionCode != null) {
-            (output as ApkVariantOutputImpl).versionCodeOverride = variant.versionCode * 10 + abiVersionCode
-        }
+// Every distribution format uses the same monotonically increasing versionCode.
+gradle.taskGraph.whenReady {
+    if (allTasks.any { it.project == project && it.name.contains("Release", ignoreCase = true) } &&
+        !signingReady && !unsignedCandidate) {
+        throw GradleException("coahOS release signing is required. Configure android/coahos-signing.properties. Unsigned CI candidates must explicitly set COAHOS_UNSIGNED_CANDIDATE=1.")
     }
 }
 

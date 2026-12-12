@@ -1,166 +1,202 @@
-name: Build & Release
+name: coahOS Android release candidate
 
 on:
-  pull_request:
-    branches: [main]
+  push:
+    branches: ['release/coahos-android']
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag / version, e.g. v1.0.0'
-        required: true
+        description: 'Release tag, e.g. coahos-v0.1.0'
+        required: false
         type: string
+      sign:
+        description: 'Stage a signed draft release using the owner-managed key'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
-# Pinned Flutter version. F-Droid extracts this exact value from the recipe so
-# its build matches upstream. Defined once here and reused by both jobs.
 env:
   FLUTTER_VERSION: '3.41.9'
+  PACKAGE_ID: 'com.mohammadrezaahd.coahos'
+  BUILD_TOOLS_VERSION: '36.0.0'
+
+concurrency:
+  group: coahos-android-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  test:
+    name: Tests and data compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - name: Structured routine, timing, disabled awards and data roundtrip
+        run: |
+          flutter test test/coahos_release_test.dart test/active_routine_test.dart test/routine_log_test.dart test/routine_notation_test.dart test/routine_exercise_groups_test.dart test/backup_roundtrip_test.dart test/backup_complete_test.dart
+      - name: Existing regression suite (awards feature enabled for legacy tests)
+        run: flutter test --dart-define=COAHOS_AWARDS_ENABLED=true
+
   build:
-    name: Build split APKs
+    name: Build unsigned universal APK and AAB
     runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Show versions
-        run: flutter --version
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Analyze
-        run: flutter analyze --no-fatal-infos
-
-      - name: Test
-        run: flutter test
-
-      # ABI splits keep each APK small instead of one fat APK.
-      - name: Build split APKs
-        run: flutter build apk --release --split-per-abi
-
-      - name: Rename APKs
-        run: |
-          cd build/app/outputs/flutter-apk
-          mv app-arm64-v8a-release.apk     GymMane-arm64-v8a.apk
-          mv app-armeabi-v7a-release.apk   GymMane-armeabi-v7a.apk
-          mv app-x86_64-release.apk        GymMane-x86_64.apk
-
-      - name: Upload APK artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: gymmane-apks
-          path: build/app/outputs/flutter-apk/GymMane-*.apk
-          if-no-files-found: error
-
-  release:
-    name: Publish release
-    needs: build
-    runs-on: ubuntu-latest
-    # Only when manually dispatched with a tag. The release body is left empty
-    # on purpose so it can be filled in by hand after publishing.
-    if: github.event_name == 'workflow_dispatch'
-
-    # Reproducible build: keep the pub cache at a fixed path inside the workspace
-    # (/home/runner/work/GymMane/GymMane/.pub-cache). F-Droid relocates its build
-    # to this exact same path and uses the same PUB_CACHE, so the embedded paths
-    # match.
+    timeout-minutes: 40
     env:
-      PUB_CACHE: ${{ github.workspace }}/.pub-cache
-
+      COAHOS_UNSIGNED_CANDIDATE: '1'
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
         with:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-
-      - name: Install dependencies
-        run: flutter pub get --enforce-lockfile
-
-      # Reproducibility: the jni package bakes a unique build-id into libdartjni.so.
-      # Force --build-id=none so the native lib is deterministic. F-Droid applies
-      # this exact same patch in its recipe.
-      - name: Patch jni build-id
-        run: sed -i -e 's/-Wl,/-Wl,--build-id=none,/' "$PUB_CACHE"/hosted/pub.dev/jni-*/src/CMakeLists.txt
-
-      # Sign the release APKs with the release keystore (kept in GitHub Secrets)
-      # so the published binaries match F-Droid's reproducible build.
-      - name: Set up signing
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      - name: SDK and locked dependencies
         run: |
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/gymmane-release.jks
-          cat > android/key.properties <<EOF
-          storePassword=$KEYSTORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=$KEY_ALIAS
-          storeFile=gymmane-release.jks
-          EOF
-
-      # Reproducible build: version name AND code come entirely from pubspec.yaml
-      # (1.0.0+1), exactly like F-Droid builds it. Do NOT pass --build-name or
-      # --build-number here, or the APK won't match F-Droid's.
-      # --split-debug-info moves the path-laden debug symbols out of libapp.so so
-      # it builds deterministically. F-Droid uses the same flag.
-      - name: Build split APKs
-        run: flutter build apk --release --split-per-abi --split-debug-info=build/symbols
-
-      - name: Rename APKs
+          sdkmanager "platforms;android-36" "build-tools;$BUILD_TOOLS_VERSION"
+          flutter pub get --enforce-lockfile
+      - name: Build release candidates (NOT installable)
         run: |
-          cd build/app/outputs/flutter-apk
-          mv app-arm64-v8a-release.apk     GymMane-arm64-v8a.apk
-          mv app-armeabi-v7a-release.apk   GymMane-armeabi-v7a.apk
-          mv app-x86_64-release.apk        GymMane-x86_64.apk
-
-      # Wear OS runs the same app. One APK with both ARM ABIs installs on any
-      # watch, 32 or 64 bit, so nobody has to guess which split to sideload.
-      # Built after the split APKs so it doesn't touch the reproducible ones.
-      # Its version code ends in 9 (split ones end in 1-3) so it always
-      # updates over any GymMane already on the watch.
-      - name: Build Wear OS APK
+          flutter build apk --release --target-platform android-arm,android-arm64,android-x64
+          flutter build appbundle --release --target-platform android-arm,android-arm64,android-x64
+      - name: Verify package identity, version, target SDK and unsigned state
+        shell: bash
         run: |
-          BUILD=$(grep '^version:' pubspec.yaml | sed 's/.*+//')
-          flutter build apk --release --target-platform android-arm,android-arm64 --build-number=$((BUILD * 10 + 9)) --split-debug-info=build/symbols-wear
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/GymMane-WearOS.apk
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+          set -euo pipefail
+          mkdir -p release-artifacts
+          version="$(sed -n 's/^version: //p' pubspec.yaml)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*$ ]]
+          name="${version%+*}"
+          code="${version##*+}"
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          apk="$(find build/app/outputs -name app-release.apk -o -name app-release-unsigned.apk | head -n 1)"
+          test -f "$apk"
+          test -f build/app/outputs/bundle/release/app-release.aab
+          if "$tools/apksigner" verify "$apk"; then
+            echo "Unexpected signing of an unsigned candidate" >&2
+            exit 1
+          fi
+          "$tools/aapt" dump badging "$apk" > release-artifacts/apk-badging.txt
+          grep -F "package: name='$PACKAGE_ID' versionCode='$code' versionName='$name'" release-artifacts/apk-badging.txt
+          grep -F "targetSdkVersion:'36'" release-artifacts/apk-badging.txt
+          grep -F "application-label:'coahOS'" release-artifacts/apk-badging.txt
+          # Ensure APK is page-aligned before later signing.
+          "$tools/zipalign" -P 16 -f 4 "$apk" release-artifacts/coahOS-unsigned.apk
+          "$tools/zipalign" -c -P 16 4 release-artifacts/coahOS-unsigned.apk
+          cp build/app/outputs/bundle/release/app-release.aab release-artifacts/coahOS-unsigned.aab
+          python3 scripts/check_android_elf_alignment.py release-artifacts/coahOS-unsigned.apk
+          printf '%s\n' "$version" > release-artifacts/version.txt
+          printf '%s\n' "$GITHUB_SHA" > release-artifacts/source-commit.txt
+          (cd release-artifacts && sha256sum coahOS-unsigned.apk coahOS-unsigned.aab > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          tag_name: ${{ inputs.tag }}
-          name: GymMane ${{ inputs.tag }}
-          files: |
-            build/app/outputs/flutter-apk/GymMane-arm64-v8a.apk
-            build/app/outputs/flutter-apk/GymMane-armeabi-v7a.apk
-            build/app/outputs/flutter-apk/GymMane-x86_64.apk
-            build/app/outputs/flutter-apk/GymMane-WearOS.apk
+          name: coahos-unsigned-candidate
+          path: release-artifacts/
+          if-no-files-found: error
+          retention-days: 30
+
+  signed-draft:
+    name: Owner-signed APK (protected environment)
+    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/release/coahos-android'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Owner must configure required reviewers and restrict deployment to release/coahos-android.
+    environment: coahos-android-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: coahos-unsigned-candidate
+          path: candidate
+      - name: SDK signing tools
+        run: sdkmanager "build-tools;$BUILD_TOOLS_VERSION"
+      - name: Verify pinned signer and stage signed APK
+        shell: bash
+        env:
+          COAHOS_KEYSTORE_BASE64: ${{ secrets.COAHOS_KEYSTORE_BASE64 }}
+          COAHOS_STORE_PASSWORD: ${{ secrets.COAHOS_STORE_PASSWORD }}
+          COAHOS_KEY_PASSWORD: ${{ secrets.COAHOS_KEY_PASSWORD }}
+          COAHOS_KEY_ALIAS: ${{ secrets.COAHOS_KEY_ALIAS }}
+          EXPECTED_SIGNER: ${{ vars.COAHOS_SIGNER_SHA256 }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${COAHOS_KEYSTORE_BASE64:?Missing owner-controlled signing keystore}"
+          : "${COAHOS_STORE_PASSWORD:?Missing store password}"
+          : "${COAHOS_KEY_PASSWORD:?Missing key password}"
+          : "${COAHOS_KEY_ALIAS:?Missing key alias}"
+          : "${EXPECTED_SIGNER:?Missing pinned public certificate SHA-256}"
+          version="$(cat candidate/version.txt)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*$ ]]
+          name="${version%+*}"
+          code="${version##*+}"
+          test "$RELEASE_TAG" = "coahos-v$name"
+          test "$(cat candidate/source-commit.txt)" = "$GITHUB_SHA"
+          (cd candidate && sha256sum -c SHA256SUMS)
+          keyfile="$(mktemp "$RUNNER_TEMP/coahos-key.XXXXXX")"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s' "$COAHOS_KEYSTORE_BASE64" | base64 --decode > "$keyfile"
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          mkdir -p signed
+          filename="coahOS-$name-$code.apk"
+          "$tools/apksigner" sign --ks "$keyfile" \
+            --ks-key-alias "$COAHOS_KEY_ALIAS" \
+            --ks-pass env:COAHOS_STORE_PASSWORD --key-pass env:COAHOS_KEY_PASSWORD \
+            --out "signed/$filename" candidate/coahOS-unsigned.apk
+          "$tools/apksigner" verify --verbose --print-certs "signed/$filename" > signed/signature.txt
+          cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signed/signature.txt | head -n 1 | tr '[:upper:]' '[:lower:]')"
+          expected="$(printf '%s' "$EXPECTED_SIGNER" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
+          [[ "$cert" =~ ^[0-9a-f]{64}$ ]]
+          test "$cert" = "$expected"
+          "$tools/zipalign" -c -P 16 4 "signed/$filename"
+          "$tools/aapt" dump badging "signed/$filename" > signed/apk-badging.txt
+          grep -F "package: name='$PACKAGE_ID' versionCode='$code' versionName='$name'" signed/apk-badging.txt
+          cp candidate/source-commit.txt candidate/version.txt signed/
+          (cd signed && sha256sum "$filename" > SHA256SUMS)
+          printf '{"packageId":"%s","versionName":"%s","versionCode":%s,"signerSha256":"%s","sourceCommit":"%s"}\n' "$PACKAGE_ID" "$name" "$code" "$cert" "$GITHUB_SHA" > signed/release-manifest.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: coahos-signed-installation-candidate
+          path: signed/
+          if-no-files-found: error
+      - name: Create a draft GitHub Release for device acceptance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version="$(cat signed/version.txt)"
+          test "$RELEASE_TAG" = "coahos-v${version%+*}"
+          # Never overwrite an existing release or silently reuse a version code.
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; choose a new version" >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --draft --title "coahOS ${version%+*}" \
+            --notes "Signed installation candidate. Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA . Based on GymMane by InlitX (GPL-3.0). Publish only after device acceptance and upgrade/backup verification. Google Play enrollment is a separate step." \
+            signed/*.apk signed/SHA256SUMS signed/signature.txt signed/apk-badging.txt signed/release-manifest.json

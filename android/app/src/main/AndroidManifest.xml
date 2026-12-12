@@ -38,10 +38,10 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
 
     <application
-        android:label="GymMane"
+        android:label="coahOS"
         android:name=".GymManeApplication"
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/coahos_launcher"
         android:enableOnBackInvokedCallback="true">
         <meta-data android:name="com.google.android.wearable.standalone" android:value="true"/>
         <service
@@ -117,9 +117,9 @@
             android:name=".IconDefault"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -133,9 +133,9 @@
             android:name=".IconLight"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_light"
-            android:roundIcon="@mipmap/ic_launcher_light"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -149,9 +149,9 @@
             android:name=".IconSand"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_sand"
-            android:roundIcon="@mipmap/ic_launcher_sand"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -165,9 +165,9 @@
             android:name=".IconGraphite"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_graphite"
-            android:roundIcon="@mipmap/ic_launcher_graphite"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -181,9 +181,9 @@
             android:name=".IconSage"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_sage"
-            android:roundIcon="@mipmap/ic_launcher_sage"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -197,9 +197,9 @@
             android:name=".IconNight"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_night"
-            android:roundIcon="@mipmap/ic_launcher_night"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -213,9 +213,9 @@
             android:name=".IconMaterial"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_material"
-            android:roundIcon="@mipmap/ic_launcher_material"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -229,9 +229,9 @@
             android:name=".IconMedal"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_medal"
-            android:roundIcon="@mipmap/ic_launcher_medal"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -245,9 +245,9 @@
             android:name=".IconGlass"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_glass"
-            android:roundIcon="@mipmap/ic_launcher_glass"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -261,9 +261,9 @@
             android:name=".IconStopwatch"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_stopwatch"
-            android:roundIcon="@mipmap/ic_launcher_stopwatch"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -277,9 +277,9 @@
             android:name=".IconMarble"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_marble"
-            android:roundIcon="@mipmap/ic_launcher_marble"
-            android:label="GymMane"
+            android:icon="@mipmap/coahos_launcher"
+            android:roundIcon="@mipmap/coahos_launcher"
+            android:label="coahOS"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
