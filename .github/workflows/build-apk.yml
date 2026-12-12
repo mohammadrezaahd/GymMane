@@ -24,8 +24,10 @@ env:
   BUILD_TOOLS_VERSION: '36.0.0'
 
 concurrency:
-  group: coahos-android-${{ github.ref }}
-  cancel-in-progress: false
+  # Superseded push candidates must not block the newest commit. Manual
+  # release/signing runs have a separate group and are never auto-cancelled.
+  group: coahos-android-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && '-manual' || '' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   test:
