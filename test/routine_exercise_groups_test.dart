@@ -141,7 +141,7 @@ void main() {
     expect(restored.exercises.take(6).map((exercise) => exercise.groupRounds), List.filled(6, 3));
   });
 
-  test('removing a group member dissolves a one-exercise group and undo restores it', () {
+  test('removing a group member retains a one-exercise repeat group and undo restores it', () {
     final routineId = fit.createRoutine('Pair');
     final ids = fit.allExercises.take(2).map((exercise) => exercise.id).toList();
     for (final id in ids) {
@@ -150,7 +150,8 @@ void main() {
     fit.createRoutineExerciseGroup(routineId, ids, 'Pair', 4);
 
     final undo = fit.removeRoutineExercise(routineId, ids.first)!;
-    expect(fit.routines.single.exerciseGroups, isEmpty);
+    expect(fit.routines.single.exerciseGroups.single.exerciseSlots, [ids[1]]);
+    expect(fit.routines.single.exerciseGroups.single.rounds, 4);
     undo();
     expect(fit.routines.single.exerciseGroups, hasLength(1));
     expect(fit.routines.single.exerciseGroups.single.exerciseSlots, ids);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:gymmane/widgets/body_map.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -25,6 +26,7 @@ import '../widgets/ui_kit.dart';
 import 'exercises_screen.dart';
 import 'ladder_sheet.dart';
 import 'plan_import_sheet.dart';
+import 'routine_builder_screen.dart';
 
 class RoutineEditScreen extends StatefulWidget {
   const RoutineEditScreen({super.key});
@@ -42,6 +44,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
   late final Set<String> _seen = {...?fit.activeRoutine?.exerciseIds};
   final Set<String> _collapsedSections = {};
   final Set<String> _collapsedGroups = {};
+  bool _classic = !kIsWeb;
 
   @override
   void dispose() {
@@ -85,6 +88,13 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
     final routine = fit.activeRoutine;
     if (routine == null) {
       return const SizedBox.shrink();
+    }
+    if (!_classic) {
+      return RoutineBuilderScreen(
+        key: ValueKey(routine.id),
+        routine: routine,
+        onClassic: () => setState(() => _classic = true),
+      );
     }
     final list = _filtered;
     final start = routine.exerciseIds.isNotEmpty && MediaQuery.viewInsetsOf(context).bottom == 0;

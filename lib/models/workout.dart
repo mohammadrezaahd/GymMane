@@ -430,7 +430,7 @@ class Routine {
     exerciseIds.remove(slot);
     for (final group in [...exerciseGroups]) {
       group.exerciseSlots.remove(slot);
-      if (group.exerciseSlots.length < 2) exerciseGroups.remove(group);
+      if (group.exerciseSlots.isEmpty) exerciseGroups.remove(group);
     }
     sets.remove(slot);
     plan.remove(slot);
@@ -486,12 +486,10 @@ class Routine {
     for (final item in raw ?? const []) {
       if (item is! Map) continue;
       final group = RoutineExerciseGroup.fromJson(item.cast<String, dynamic>());
-      final seenExercises = <String>{};
       group.exerciseSlots.removeWhere((slot) =>
           !available.contains(slot) ||
-          !assigned.add(slot) ||
-          !seenExercises.add(slotExercise(slot)));
-      if (group.exerciseSlots.length > 1) groups.add(group);
+          !assigned.add(slot));
+      if (group.exerciseSlots.isNotEmpty) groups.add(group);
     }
     return groups;
   }

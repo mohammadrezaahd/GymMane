@@ -802,6 +802,24 @@ mixin RoutinesState on FitCore, LibraryState {
     notifyListeners();
   }
 
+  /// Save a complete builder draft in one state update.
+  bool saveRoutineStructure(Routine draft) {
+    final index = routines.indexWhere((r) => r.id == draft.id);
+    if (index < 0 || draft.name.trim().isEmpty || draft.exerciseIds.isEmpty) return false;
+    final slots = draft.exerciseIds.toSet();
+    if (slots.length != draft.exerciseIds.length ||
+        slots.any((slot) => exerciseById(slotExercise(slot)) == null)) return false;
+    final assigned = <String>{};
+    for (final group in draft.exerciseGroups) {
+      if (group.exerciseSlots.isEmpty || group.rounds < 1 || group.rounds > 50 ||
+          group.exerciseSlots.any((slot) => !slots.contains(slot) || !assigned.add(slot))) return false;
+    }
+    routines[index] = draft;
+    persistNow();
+    notifyListeners();
+    return true;
+  }
+
   String duplicateRoutine(String id) {
     final source = _routine(id);
     if (source == null) return '';
@@ -1054,6 +1072,7 @@ mixin RoutinesState on FitCore, LibraryState {
     final jumped = r.jumped.contains(exId);
     final alts = r.alts[exId];
     final note = r.exerciseNotes[exId];
+    final section = r.sections[exId];
     final exerciseGroups = [for (final group in r.exerciseGroups) group.copy()];
     r.dropSlot(exId);
     _persist();
@@ -1069,6 +1088,7 @@ mixin RoutinesState on FitCore, LibraryState {
       if (jumped) back.jumped.add(exId);
       if (alts != null) back.alts[exId] = alts;
       if (note != null) back.exerciseNotes[exId] = note;
+      if (section != null) back.sections[exId] = section;
       back.exerciseGroups
         ..clear()
         ..addAll([for (final group in exerciseGroups) group.copy()]);
