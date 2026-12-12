@@ -2281,7 +2281,15 @@ class _DaySheet extends StatelessWidget {
               const SizedBox(height: 10),
               for (final logged in fit.sessionsOn(date)) ...[
                 _sessionHeader(context, gc, logged),
-                for (final ex in [...logged.exercises]) _loggedRow(context, gc, logged, ex),
+                if (logged.routineLog != null)
+                  ListTile(
+                    title: Text(fit.sessionHeading(logged)),
+                    subtitle: Text('${logged.setCount} working sets · Open structured log'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () { Navigator.of(context).pop(); fit.openWorkout(logged); },
+                  )
+                else
+                  for (final ex in [...logged.exercises]) _loggedRow(context, gc, logged, ex),
                 const SizedBox(height: 6),
               ],
             ],
@@ -2386,7 +2394,7 @@ class _DaySheet extends StatelessWidget {
           SheetTitle(fit.sessionTitle(s) ?? t.longDate(s.day)),
           const SizedBox(height: 14),
           OptionGroup([
-            if (!fit.isSessionActive)
+            if (!fit.isSessionActive && s.routineLog == null)
               OptionItem(t.continueWorkout,
                   icon: PhosphorIconsRegular.play, onTap: () => go(sheet, () => _confirmResume(context, s))),
             OptionItem(t.stickerOpen,

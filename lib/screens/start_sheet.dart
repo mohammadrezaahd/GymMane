@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
@@ -8,6 +9,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/ui_kit.dart';
+import 'routine_log_screen.dart';
 
 void showStartSheet(BuildContext context, {DateTime? day}) {
   showAppSheet<void>(
@@ -97,7 +99,7 @@ class StartSheet extends StatelessWidget {
   Widget _plannedCard(BuildContext context, GymColors gc, Routine r) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _go(context, () => fit.startRoutine(r, on: day)),
+      onTap: () => _startRoutine(context, r),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -140,7 +142,7 @@ class StartSheet extends StatelessWidget {
   Widget _routineRow(BuildContext context, GymColors gc, Routine r) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => _go(context, () => fit.startRoutine(r, on: day)),
+      onTap: () => _startRoutine(context, r),
       child: SoftCard(
         radius: 16,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -183,6 +185,16 @@ class StartSheet extends StatelessWidget {
         ]),
       ),
     );
+  }
+
+  void _startRoutine(BuildContext context, Routine routine) {
+    if (kIsWeb && day != null) {
+      final navigator = Navigator.of(context, rootNavigator: true);
+      Navigator.of(context).pop();
+      if (navigator.mounted) openRoutineLogEditor(navigator.context, routine, day: day);
+      return;
+    }
+    _go(context, () => fit.startRoutine(routine, on: day));
   }
 
   void _go(BuildContext context, VoidCallback action) {

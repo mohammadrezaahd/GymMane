@@ -18,6 +18,7 @@ import '../widgets/set_kind.dart';
 import '../widgets/sheet_page.dart';
 import '../widgets/ui_kit.dart';
 import 'progress_screen.dart';
+import 'routine_log_screen.dart';
 import 'sticker_screen.dart';
 
 class WorkoutViewScreen extends StatelessWidget {
@@ -30,6 +31,7 @@ class WorkoutViewScreen extends StatelessWidget {
     if (s == null || !fit.sessions.contains(s)) {
       return SheetPage(title: sentenceCase(t.historyTitle), onBack: fit.popRoute);
     }
+    if (s.routineLog != null) return StructuredWorkoutView(key: ObjectKey(s), session: s);
     final records = fit.recordSets;
     final broke = fit.recordsIn(s);
     return RiseScope(

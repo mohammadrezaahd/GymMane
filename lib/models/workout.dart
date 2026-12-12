@@ -39,7 +39,9 @@ class LoggedSet {
       this.left,
       this.right,
       this.equipment,
-      this.executionMode = ExecutionMode.normal});
+      this.executionMode = ExecutionMode.normal,
+      this.logTarget});
+  final RoutineLogTarget? logTarget;
   final int reps;
   final int? left;
   final int? right;
@@ -76,6 +78,7 @@ class LoggedSet {
         if (note.isNotEmpty) 'n': note,
         if (equipment != null && equipment!.trim().isNotEmpty) 'eq': equipment,
         if (executionMode != ExecutionMode.normal) 'em': executionMode.index,
+        if (logTarget != null) 'lt': logTarget!.toJson(),
       };
   factory LoggedSet.fromJson(Map<String, dynamic> j) => LoggedSet(
         (j['r'] as num).toInt(),
@@ -89,6 +92,7 @@ class LoggedSet {
         equipment: (j['eq'] as String?)?.trim(),
         executionMode: executionModeFrom(j['em']),
         right: (j['rr'] as num?)?.toInt(),
+        logTarget: j['lt'] is Map ? RoutineLogTarget.fromJson((j['lt'] as Map).cast<String, dynamic>()) : null,
       );
 }
 
@@ -128,7 +132,7 @@ class LoggedExercise {
       final reps = x.sided ? x.left! + x.right! : x.reps;
       if (reps <= 0) return s;
       final kg = load == null ? x.weight : load(id, x.weight, day);
-      final multiplier = x.executionMode == ExecutionMode.pair ? 2 : (!x.sided && paired ? 2 : 1);
+      final multiplier = x.executionMode == ExecutionMode.pair ? 2 : (x.logTarget == null && !x.sided && paired ? 2 : 1);
       return s + reps * kg * multiplier;
     });
   }
@@ -161,7 +165,7 @@ class LoggedExercise {
 }
 
 class LoggedSession {
-  LoggedSession(this.date, this.durationSec, this.exercises, {this.routineId, this.name, this.hrAvg, this.hrMax, this.sleep, this.energy, this.stars, this.strain, this.deload = false, this.route}) {
+  LoggedSession(this.date, this.durationSec, this.exercises, {this.routineId, this.name, this.hrAvg, this.hrMax, this.sleep, this.energy, this.stars, this.strain, this.deload = false, this.route, this.routineLog}) {
     for (final e in exercises) {
       e.on ??= date;
     }
@@ -179,8 +183,9 @@ class LoggedSession {
   int? strain;
   final bool deload;
   RouteTrack? route;
+  final RoutineLogDetails? routineLog;
 
-  DateTime get day => date.subtract(Duration(seconds: durationSec));
+  DateTime get day => routineLog?.day ?? date.subtract(Duration(seconds: durationSec));
   double get volume => exercises.fold(0.0, (s, e) => s + (e..on ??= date).volume);
   int get setCount => exercises.fold(0, (s, e) => s + e.workingSets.length);
 
@@ -198,6 +203,7 @@ class LoggedSession {
         if (strain != null) 'strain': strain,
         if (deload) 'dl': true,
         if (route != null) 'rt': route!.toJson(),
+        if (routineLog != null) 'rlg': routineLog!.toJson(),
       };
   factory LoggedSession.fromJson(Map<String, dynamic> j) => LoggedSession(
         DateTime.parse(j['d'] as String),
@@ -213,6 +219,7 @@ class LoggedSession {
         strain: (j['strain'] as num?)?.toInt().clamp(1, 5),
         deload: j['dl'] == true,
         route: RouteTrack.fromJson(j['rt']),
+        routineLog: j['rlg'] is Map ? RoutineLogDetails.fromJson((j['rlg'] as Map).cast<String, dynamic>()) : null,
       );
 }
 
@@ -294,6 +301,107 @@ class PlannedSet {
         sec: (j['t'] as num?)?.toInt(),
         km: (j['km'] as num?)?.toDouble(),
       );
+}
+
+
+/// A historical target is a snapshot, not a reference to the current routine.
+/// Unique sequence numbers distinguish repeated occurrences of the same exercise.
+class RoutineLogTarget {
+  const RoutineLogTarget({
+    required this.sequence,
+    required this.slot,
+    required this.exerciseId,
+    required this.exerciseName,
+    required this.primary,
+    required this.setNumber,
+    required this.plan,
+    this.section,
+    this.groupId,
+    this.groupTitle,
+    this.round,
+    this.rounds,
+    this.timed = false,
+    this.cardio = false,
+    this.exerciseNote = '',
+  });
+
+  final int sequence, setNumber;
+  final String slot, exerciseId, exerciseName, primary;
+  final String? section, groupId, groupTitle;
+  final int? round, rounds;
+  final PlannedSet plan;
+  final bool timed, cardio;
+  final String exerciseNote;
+
+  Map<String, dynamic> toJson() => {
+    'i': sequence, 'slot': slot, 'id': exerciseId, 'n': exerciseName,
+    'p': primary, 'set': setNumber, 'plan': plan.toJson(),
+    if (section != null) 'section': section,
+    if (groupId != null) 'group': groupId,
+    if (groupTitle != null) 'groupTitle': groupTitle,
+    if (round != null) 'round': round,
+    if (rounds != null) 'rounds': rounds,
+    if (timed) 'timed': true,
+    if (cardio) 'cardio': true,
+    if (exerciseNote.isNotEmpty) 'note': exerciseNote,
+  };
+
+  factory RoutineLogTarget.fromJson(Map<String, dynamic> j) => RoutineLogTarget(
+    sequence: (j['i'] as num).toInt(),
+    slot: j['slot'] as String,
+    exerciseId: j['id'] as String,
+    exerciseName: j['n'] as String,
+    primary: j['p'] as String,
+    setNumber: (j['set'] as num).toInt(),
+    plan: PlannedSet.fromJson((j['plan'] as Map).cast<String, dynamic>()),
+    section: j['section'] as String?,
+    groupId: j['group'] as String?,
+    groupTitle: j['groupTitle'] as String?,
+    round: (j['round'] as num?)?.toInt(),
+    rounds: (j['rounds'] as num?)?.toInt(),
+    timed: j['timed'] == true,
+    cardio: j['cardio'] == true,
+    exerciseNote: j['note'] as String? ?? '',
+  );
+}
+
+class RoutineLogMiss {
+  const RoutineLogMiss(this.target, {required this.skipped});
+  final RoutineLogTarget target;
+  final bool skipped;
+
+  Map<String, dynamic> toJson() => {'target': target.toJson(), 'skipped': skipped};
+  factory RoutineLogMiss.fromJson(Map<String, dynamic> j) => RoutineLogMiss(
+    RoutineLogTarget.fromJson((j['target'] as Map).cast<String, dynamic>()),
+    skipped: j['skipped'] == true,
+  );
+}
+
+/// Date-only manual logs do not imply an exact workout time. Completed actuals
+/// are kept in the existing LoggedExercise/LoggedSet list; only missed targets
+/// are stored here. This keeps statistics and history on one source of truth.
+class RoutineLogDetails {
+  RoutineLogDetails({required DateTime day, required this.templateName,
+    this.note = '', List<RoutineLogMiss> missed = const []})
+    : day = DateTime(day.year, day.month, day.day),
+      missed = List.unmodifiable(missed);
+
+  final DateTime day;
+  final String templateName, note;
+  final List<RoutineLogMiss> missed;
+
+  Map<String, dynamic> toJson() => {
+    'day': day.toIso8601String(), 'name': templateName,
+    if (note.isNotEmpty) 'note': note,
+    if (missed.isNotEmpty) 'missed': missed.map((m) => m.toJson()).toList(),
+  };
+  factory RoutineLogDetails.fromJson(Map<String, dynamic> j) => RoutineLogDetails(
+    day: DateTime.parse(j['day'] as String),
+    templateName: j['name'] as String? ?? '',
+    note: j['note'] as String? ?? '',
+    missed: [for (final item in (j['missed'] as List?) ?? const [])
+      RoutineLogMiss.fromJson((item as Map).cast<String, dynamic>())],
+  );
 }
 
 class SavedPlan {

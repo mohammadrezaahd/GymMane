@@ -762,6 +762,7 @@ class FitState extends FitCore
         s.sleep,
         s.energy,
         s.deload,
+        s.routineLog,
         for (final e in s.exercises) ...[e, e.incline, e.kcal, e.sets.length, ...e.sets],
       ];
 

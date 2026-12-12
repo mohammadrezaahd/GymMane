@@ -261,7 +261,7 @@ class WorkoutHistoryCard extends StatelessWidget {
     final clock = MaterialLocalizations.of(context)
         .formatTimeOfDay(start, alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
     final meta = [
-      clock,
+      if (s.routineLog == null) clock else 'Routine log',
       if (s.durationSec >= 60) '${(s.durationSec / 60).round()} min',
       if (s.hrAvg != null) '\u2665 ${s.hrAvg} · ${t.hrMaxShort(s.hrMax ?? s.hrAvg!)}',
     ].join(' · ');

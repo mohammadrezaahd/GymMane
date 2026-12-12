@@ -530,6 +530,9 @@ mixin StatsState on FitCore, ToolsState, LibraryState, SettingsState, TimelineSt
       note: old.note,
       left: l,
       right: r,
+      equipment: old.equipment,
+      executionMode: old.executionMode,
+      logTarget: old.logTarget,
     );
     persistNow();
     _refreshWidgets();

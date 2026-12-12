@@ -6,6 +6,7 @@ import '../services/routine_notation.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import 'exercises_screen.dart';
+import 'routine_log_screen.dart';
 
 /// Web-first editor. Sections are visual; the ordered slots and explicit
 /// rounds are saved to the same Routine model used by the workout player.
@@ -878,6 +879,17 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                       const SizedBox(height: 8),
                       Text('Sections organize the plan. Groups repeat their movements in order. Exercises can also stand alone.',
                           style: TextStyle(fontSize: 12, height: 1.4, color: gc.textSecondary)),
+                      const SizedBox(height: 12),
+                      Wrap(spacing: 8, runSpacing: 8, children: [
+                        FilledButton.tonalIcon(
+                          onPressed: !_dirty && count > 0 ? () => openRoutineLogEditor(context, _source) : null,
+                          icon: const Icon(Icons.event_note_outlined, size: 18),
+                          label: const Text('Log workout'),
+                        ),
+                        TextButton.icon(onPressed: !_dirty ? () => fit.pushRoute('workout-logs') : null,
+                          icon: const Icon(Icons.history, size: 18), label: const Text('Workout logs')),
+                      ]),
+                      if (_dirty) Text('Save routine changes before creating a workout log.', style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                       const SizedBox(height: 18),
                       if (_parts.isEmpty)
                         Container(

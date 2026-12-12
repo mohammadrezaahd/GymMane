@@ -28,6 +28,7 @@ import '../screens/progress_screen.dart';
 import '../screens/recovery_screen.dart';
 import '../screens/routes_screen.dart';
 import '../screens/routine_edit_screen.dart';
+import '../screens/routine_log_screen.dart';
 import '../screens/routines_screen.dart';
 import '../screens/session_screen.dart';
 import '../screens/start_sheet.dart';
@@ -722,6 +723,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         return RoutinesScreen();
       case 'ai-plan':
         return AiPlanScreen();
+      case 'workout-logs':
+        return const WorkoutLogsScreen();
       case 'routine-edit':
         return RoutineEditScreen(key: ValueKey(fit.activeRoutineId));
       case 'measures':
@@ -1324,6 +1327,7 @@ class _Sidebar extends StatelessWidget {
         'exercises' => titleCase(t.exercises),
         'settings' => sentenceCase(t.profile),
         'routines' => titleCase(t.routines),
+        'workout-logs' => 'Workout logs',
         'notes' => titleCase(t.journal),
         'tools' => titleCase(t.tools),
         'nutrition' => sentenceCase(t.nutrition),
@@ -1345,6 +1349,9 @@ class _Sidebar extends StatelessWidget {
       case 'routines':
         fit.goHome();
         fit.goRoutines();
+      case 'workout-logs':
+        fit.goHome();
+        fit.pushRoute('workout-logs');
       case 'notes':
         fit.goHome();
         fit.goNotes(all: true);
@@ -1424,6 +1431,7 @@ class _Sidebar extends StatelessWidget {
         const SizedBox(height: 18),
         for (final (id, icon, fill) in [
           ('routines', PhosphorIconsRegular.listChecks, PhosphorIconsFill.listChecks),
+          if (kIsWeb) ('workout-logs', PhosphorIconsRegular.calendarBlank, PhosphorIconsFill.calendarBlank),
           ('notes', PhosphorIconsRegular.notebook, PhosphorIconsFill.notebook),
           ('tools', PhosphorIconsRegular.calculator, PhosphorIconsFill.calculator),
           if (fit.nutritionBeta) ('nutrition', PhosphorIconsRegular.forkKnife, PhosphorIconsFill.forkKnife),

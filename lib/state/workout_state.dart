@@ -2099,6 +2099,49 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     notifyListeners();
   }
 
+  /// Insert or replace a confirmed routine log in the native workout history.
+  /// Backfilling a day does not advance the current rotation or start a session.
+  bool saveStructuredWorkout(LoggedSession entry, {LoggedSession? replacing}) {
+    final details = entry.routineLog;
+    if (details == null || entry.routineId == null || entry.exercises.isEmpty ||
+        details.day.isAfter(_dayKey(DateTime.now())) || entry.durationSec < 0 ||
+        entry.durationSec > 86400) return false;
+    final sequences = <int>{};
+    for (final ex in entry.exercises) {
+      if (ex.sets.isEmpty) return false;
+      for (final set in ex.sets) {
+        final target = set.logTarget;
+        if (target == null || target.exerciseId != ex.id || !sequences.add(target.sequence)) return false;
+      }
+    }
+    if (details.missed.any((m) => !sequences.add(m.target.sequence))) return false;
+    if (replacing != null) {
+      final index = sessions.indexOf(replacing);
+      if (index < 0 || replacing.routineLog == null || replacing.routineId != entry.routineId) return false;
+      entry.name = replacing.name;
+      entry.hrAvg = replacing.hrAvg;
+      entry.hrMax = replacing.hrMax;
+      entry.sleep = replacing.sleep;
+      entry.energy = replacing.energy;
+      entry.stars = replacing.stars;
+      entry.strain = replacing.strain;
+      entry.route = replacing.route;
+      _moveMoments(replacing.date, entry.date);
+      sessions[index] = entry;
+      if (viewedSession == replacing) viewedSession = entry;
+    } else {
+      if (routineById(entry.routineId!) == null) return false;
+      sessions.add(entry);
+    }
+    sessions.sort((a, b) => a.date.compareTo(b.date));
+    persistNow();
+    _refreshWidgets();
+    syncTrainReminder();
+    refreshAwards();
+    notifyListeners();
+    return true;
+  }
+
   void finishSession() {
     _holdTimer?.cancel();
     holdEndsAt = null;
@@ -2799,6 +2842,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
           : (sleep: s.sleep, energy: s.energy, stars: s.stars, strain: s.strain);
 
   void resumeLoggedSession(LoggedSession ls) {
+    if (ls.routineLog != null) return; // Use the snapshot-aware editor instead.
     if (session != null && !session!.complete) return;
     sessions.remove(ls);
     _checkInBefore = _feltOf(ls);
