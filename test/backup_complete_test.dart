@@ -236,7 +236,10 @@ void main() {
 
   test('vuelven la identidad, las medallas y los momentos', () async {
     await seedTwoYears();
-    final awardsBefore = fit.awards.length;
+    // Existing award from a pre-coahOS backup. Award issuance is intentionally
+    // disabled in coahOS, but the history must still round-trip unchanged.
+    fit.awards.putIfAbsent(AwardId.firstWorkout.name, () => DateTime(2025, 1, 1));
+    final awardsBefore = Map<String, DateTime>.of(fit.awards);
     final zip = await buildBackupZip();
 
     fit.resetAllData();
@@ -247,8 +250,8 @@ void main() {
     expect(fit.profile.badge, 'gold');
     expect(fit.profilePhoto, png);
     expect(fit.profileBanner, mp4);
-    expect(fit.awards.length, awardsBefore);
-    expect(awardsBefore, greaterThan(0));
+    expect(fit.awards, awardsBefore);
+    expect(awardsBefore, isNotEmpty);
     expect(fit.moments.single.note, 'Primer día');
     expect(File('${tmp.path}/${fit.moments.single.file}').existsSync(), isTrue,
         reason: 'la foto del momento no viajó en la copia');
