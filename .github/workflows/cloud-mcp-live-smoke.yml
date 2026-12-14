@@ -1,0 +1,27 @@
+name: Cloud MCP live synthetic verification
+
+on:
+  push:
+    branches:
+      - feature/coahos-vercel-mcp
+    paths:
+      - .github/workflows/cloud-mcp-live-smoke.yml
+      - cloud-mcp/scripts/live-smoke.mjs
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-mcp-live-synthetic
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify live HTTPS and private data flows using synthetic accounts
+        run: node cloud-mcp/scripts/live-smoke.mjs
