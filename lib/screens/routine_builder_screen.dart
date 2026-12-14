@@ -10,6 +10,7 @@ import '../theme/app_colors.dart';
 import 'exercises_screen.dart';
 import 'routine_log_screen.dart';
 import 'routine_progress_screen.dart';
+import 'routine_muscle_load_screen.dart';
 
 /// Web-first editor. Sections are visual; the ordered slots and explicit
 /// rounds are saved to the same Routine model used by the workout player.
@@ -57,6 +58,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
   late final TextEditingController _name;
   final List<_Part> _parts = [];
   final Set<_Part> _collapsed = {};
+  late final Map<int, List<String>> _initialPlanByDay;
+  late final bool _initialMultiPlan;
+  late final Set<int> _weekdays;
   bool _dirty = false;
   String? _error;
 
@@ -65,6 +69,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     super.initState();
     _source = Routine.fromJson(widget.routine.toJson());
     _name = TextEditingController(text: _source.name);
+    _initialPlanByDay = {for (var day = 1; day <= 7; day++) day: List.of(fit.planIdsOn(day))};
+    _initialMultiPlan = fit.multiPlan;
+    _weekdays = {for (final entry in _initialPlanByDay.entries)
+      if (entry.value.contains(_source.id)) entry.key};
     final seen = <String>{};
     final groupBySlot = {
       for (final group in _source.exerciseGroups)
@@ -489,14 +497,35 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     return next;
   }
 
+  Future<void> _toggleWeekday(int day) async {
+    if (!_weekdays.contains(day) && !fit.multiPlan &&
+        fit.planIdsOn(day).any((id) => id != _source.id)) {
+      if (!await _confirm(t.weekday(day), t.coahosCopy(CoahosCopy.replaceScheduledRoutine),
+          t.coahosCopy(CoahosCopy.apply)) || !mounted) return;
+    }
+    _change(() {
+      if (!_weekdays.remove(day)) _weekdays.add(day);
+    });
+  }
+
   void _save({bool start = false}) {
     final error = _validation();
     if (error != null) {
       setState(() => _error = error);
       return;
     }
+    final changes = <int, bool>{
+      for (final entry in _initialPlanByDay.entries)
+        if (_weekdays.contains(entry.key) != entry.value.contains(_source.id))
+          entry.key: _weekdays.contains(entry.key),
+    };
+    if (changes.isNotEmpty && (fit.multiPlan != _initialMultiPlan ||
+        changes.keys.any((day) => fit.planIdsOn(day).join('\u0000') != _initialPlanByDay[day]!.join('\u0000')))) {
+      setState(() => _error = t.coahosCopy(CoahosCopy.scheduleChanged));
+      return;
+    }
     final next = _materialize();
-    if (!fit.saveRoutineStructure(next)) {
+    if (!fit.saveRoutineStructure(next, scheduleChanges: changes)) {
       setState(() => _error = 'The routine changed or could not be saved. Reopen the editor and try again.');
       return;
     }
@@ -886,6 +915,18 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                           child: Text('$unresolved movements need a catalog match or target correction.',
                               style: TextStyle(color: gc.warn, fontWeight: FontWeight.w600)),
                         ),
+                      const SizedBox(height: 14),
+                      Text(t.coahosCopy(CoahosCopy.weeklyRoutineSchedule),
+                        style: Theme.of(context).textTheme.titleSmall),
+                      const SizedBox(height: 4),
+                      Text(t.coahosCopy(CoahosCopy.weeklyRoutineScheduleHint),
+                        style: TextStyle(color: gc.textSecondary, fontSize: 12)),
+                      Wrap(spacing: 6, runSpacing: 4, children: [
+                        for (var i = 0; i < 7; i++)
+                          FilterChip(label: Text(t.weekdayShort(fit.weekdayAt(i))),
+                            selected: _weekdays.contains(fit.weekdayAt(i)),
+                            onSelected: (_) => _toggleWeekday(fit.weekdayAt(i))),
+                      ]),
                       const SizedBox(height: 18),
                       Wrap(
                         spacing: 8,
@@ -907,6 +948,10 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                           icon: const Icon(Icons.event_note_outlined, size: 18),
                           label: Text(t.coahosCopy(CoahosCopy.logWorkout)),
                         ),
+                        TextButton.icon(onPressed: count > 0 && unresolved == 0
+                            ? () => showRoutineMuscleLoad(context, _materialize()) : null,
+                          icon: const Icon(Icons.bar_chart, size: 18),
+                          label: Text(t.coahosCopy(CoahosCopy.plannedMuscleLoad))),
                         TextButton.icon(onPressed: !_dirty && count > 0 ? () => showRoutineProgress(context, _source) : null,
                           icon: const Icon(Icons.show_chart, size: 18), label: Text(t.coahosCopy(CoahosCopy.routineProgress))),
                         TextButton.icon(onPressed: !_dirty ? () => fit.pushRoute('workout-logs') : null,

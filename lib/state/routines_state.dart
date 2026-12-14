@@ -563,8 +563,16 @@ mixin RoutinesState on FitCore, LibraryState {
     notifyListeners();
   }
 
-  void togglePlanDay(int weekday, String routineId) {
-    if (!multiPlan) return assignRoutineToDay(weekday, plannedOn(weekday, routineId) ? null : routineId);
+  void _togglePlanDay(int weekday, String routineId) {
+    if (!multiPlan) {
+      planExtras.remove(weekday);
+      if (weeklyPlan[weekday] == routineId) {
+        weeklyPlan.remove(weekday);
+      } else {
+        weeklyPlan[weekday] = routineId;
+      }
+      return;
+    }
     final extras = planExtras.putIfAbsent(weekday, () => []);
     if (weeklyPlan[weekday] == routineId) {
       if (extras.isEmpty) {
@@ -580,6 +588,10 @@ mixin RoutinesState on FitCore, LibraryState {
       }
     }
     if (extras.isEmpty) planExtras.remove(weekday);
+  }
+
+  void togglePlanDay(int weekday, String routineId) {
+    _togglePlanDay(weekday, routineId);
     _persist();
     _refreshWidgets();
     syncTrainReminder();
@@ -803,7 +815,8 @@ mixin RoutinesState on FitCore, LibraryState {
   }
 
   /// Save a complete builder draft in one state update.
-  bool saveRoutineStructure(Routine draft) {
+  bool saveRoutineStructure(Routine draft, {Map<int, bool> scheduleChanges = const {}}) {
+    if (scheduleChanges.keys.any((day) => day < 1 || day > 7)) return false;
     final index = routines.indexWhere((r) => r.id == draft.id);
     if (index < 0 || draft.name.trim().isEmpty || draft.exerciseIds.isEmpty) return false;
     final slots = draft.exerciseIds.toSet();
@@ -815,7 +828,14 @@ mixin RoutinesState on FitCore, LibraryState {
           group.exerciseSlots.any((slot) => !slots.contains(slot) || !assigned.add(slot))) return false;
     }
     routines[index] = draft;
+    for (final entry in scheduleChanges.entries) {
+      if (plannedOn(entry.key, draft.id) != entry.value) _togglePlanDay(entry.key, draft.id);
+    }
     persistNow();
+    if (scheduleChanges.isNotEmpty) {
+      _refreshWidgets();
+      syncTrainReminder();
+    }
     notifyListeners();
     return true;
   }

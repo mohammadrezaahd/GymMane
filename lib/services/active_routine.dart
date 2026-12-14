@@ -28,6 +28,11 @@ class ActiveRoutineRun {
   final Map<int, LoggedSet> actuals = {};
   final Set<int> skipped = {};
   final List<RoutineMovementTiming> intervals = [];
+  final List<RoutinePauseTiming> pauses = [];
+  int? pausedAtMs;
+  bool get isPaused => pausedAtMs != null;
+  bool get canPrevious => !isPaused && index > 0 &&
+      (phase == RoutineRunPhase.ready || phase == RoutineRunPhase.finished);
   int index = 0;
   int? activeStartMs, pendingEndMs, finishedMs;
   String reps = '', right = '', weight = '', distance = '', note = '';
@@ -44,7 +49,9 @@ class ActiveRoutineRun {
   int get completed => actuals.length;
 
   int _checked(int at) {
-    final latest = pendingEndMs ?? activeStartMs ?? lastEndMs;
+    var latest = pendingEndMs ?? activeStartMs ?? lastEndMs;
+    if (pauses.isNotEmpty && pauses.last.endMs > latest) latest = pauses.last.endMs;
+    if (pausedAtMs != null && pausedAtMs! > latest) latest = pausedAtMs!;
     if (at < latest || at < startMs) {
       throw StateError('The device clock moved backwards. Correct it before continuing.');
     }
@@ -65,15 +72,59 @@ class ActiveRoutineRun {
     countReps = false;
   }
 
+  void pause(int at) {
+    if (isPaused || phase == RoutineRunPhase.finished) throw StateError('Cannot pause now');
+    pausedAtMs = _checked(at);
+  }
+
+  void resume(int at) {
+    final start = pausedAtMs;
+    if (start == null) throw StateError('Not paused');
+    final end = _checked(at);
+    pauses.add(RoutinePauseTiming(start, end));
+    pausedAtMs = null;
+  }
+
+  /// Undo only the last advancement. A confirmed set reopens for review with
+  /// its original measured interval and actual values; a skipped set is ready.
+  void previous() {
+    if (!canPrevious) throw StateError('No previous set available');
+    finishedMs = null;
+    index--;
+    final actual = actuals.remove(index);
+    skipped.remove(index);
+    _prefill();
+    if (actual != null) {
+      final interval = intervals.removeLast();
+      activeStartMs = interval.startMs;
+      pendingEndMs = interval.endMs;
+      reps = (actual.left ?? actual.reps).toString();
+      right = actual.right?.toString() ?? '';
+      weight = actual.weight.toString();
+      distance = actual.km?.toString() ?? '';
+      note = actual.note;
+    }
+  }
+
+  /// An accidental end can be retried without inventing a movement interval.
+  void retryReview() {
+    if (isPaused || phase != RoutineRunPhase.review) throw StateError('No movement to retry');
+    activeStartMs = null;
+    pendingEndMs = null;
+  }
+
+  int _elapsed(int from, int to) =>
+      (to - from - routinePausedBetween(pauses, from, to)).clamp(0, 86400000);
+
   void start(int at) {
-    if (phase != RoutineRunPhase.ready || current == null) throw StateError('Not ready to start');
+    if (isPaused || phase != RoutineRunPhase.ready || current == null) throw StateError('Not ready to start');
     activeStartMs = _checked(at);
   }
 
   /// Freeze the clock before validating actuals. If a value needs correction,
   /// the review time is rest, not movement time.
   void end(int at) {
-    if (phase != RoutineRunPhase.working) throw StateError('No movement is running');
+    if (isPaused || phase != RoutineRunPhase.working) throw StateError('No movement is running');
     pendingEndMs = _checked(at);
   }
 
@@ -87,19 +138,20 @@ class ActiveRoutineRun {
     return routineLogActual(target,
       reps: int.tryParse(reps.trim()),
       right: int.tryParse(right.trim()),
-      seconds: target.timed ? ((end - start + 500) ~/ 1000).clamp(1, 86400) : null,
+      seconds: target.timed ? ((_elapsed(start, end) + 500) ~/ 1000).clamp(1, 86400) : null,
       weightKg: double.tryParse(weight.trim()), km: km, note: note,
     );
   }
 
   bool confirmActual() {
-    if (phase != RoutineRunPhase.review) return false;
+    if (isPaused || phase != RoutineRunPhase.review) return false;
     final actual = proposedActual;
     if (actual == null) return false;
     final end = pendingEndMs!;
     actuals[current!.sequence] = actual;
-    intervals.add(RoutineMovementTiming(current!.sequence, activeStartMs!, end));
-    _advance(end);
+    intervals.add(RoutineMovementTiming(current!.sequence, activeStartMs!, end,
+      pausedMs: routinePausedBetween(pauses, activeStartMs!, end)));
+    _advance(pauses.isNotEmpty && pauses.last.endMs > end ? pauses.last.endMs : end);
     return true;
   }
 
@@ -115,28 +167,28 @@ class ActiveRoutineRun {
   }
 
   void skip(int at) {
-    if (phase != RoutineRunPhase.ready || current == null) throw StateError('End the current movement first');
+    if (isPaused || phase != RoutineRunPhase.ready || current == null) throw StateError('End the current movement first');
     final time = _checked(at);
     skipped.add(current!.sequence);
     _advance(time);
   }
 
   void finish(int at) {
-    if (phase != RoutineRunPhase.ready || actuals.isEmpty) throw StateError('Confirm a movement and end any active set first');
+    if (isPaused || phase != RoutineRunPhase.ready || actuals.isEmpty) throw StateError('Confirm a movement and end any active set first');
     finishedMs = _checked(at);
   }
 
-  int elapsedMs(int at) => ((finishedMs ?? at) - startMs).clamp(0, 86400000);
+  int elapsedMs(int at) => _elapsed(startMs, finishedMs ?? pausedAtMs ?? at);
 
   int phaseElapsedMs(int at) {
     final from = phase == RoutineRunPhase.working ? activeStartMs!
       : phase == RoutineRunPhase.review ? pendingEndMs!
       : lastEndMs;
-    return ((finishedMs ?? at) - from).clamp(0, 86400000);
+    return _elapsed(from, finishedMs ?? pausedAtMs ?? at);
   }
 
   RoutineRunTiming? get timing => finishedMs == null || intervals.isEmpty ? null : RoutineRunTiming(
-    startMs: startMs, endMs: finishedMs!, movements: intervals,
+    startMs: startMs, endMs: finishedMs!, movements: intervals, pauses: pauses,
   );
 
   LoggedSession toSession() {
@@ -153,6 +205,8 @@ class ActiveRoutineRun {
     'targets': targets.map((t) => t.toJson()).toList(), 'index': index,
     'actuals': actuals.values.map((s) => s.toJson()).toList(),
     'skipped': skipped.toList(), 'intervals': intervals.map((t) => t.toJson()).toList(),
+    if (pauses.isNotEmpty) 'pauses': pauses.map((p) => p.toJson()).toList(),
+    if (pausedAtMs != null) 'pausedAt': pausedAtMs,
     if (activeStartMs != null) 'active': activeStartMs,
     if (pendingEndMs != null) 'pending': pendingEndMs,
     if (finishedMs != null) 'finished': finishedMs,
@@ -172,6 +226,9 @@ class ActiveRoutineRun {
     run.activeStartMs = (j['active'] as num?)?.toInt();
     run.pendingEndMs = (j['pending'] as num?)?.toInt();
     run.finishedMs = (j['finished'] as num?)?.toInt();
+    run.pausedAtMs = (j['pausedAt'] as num?)?.toInt();
+    run.pauses.addAll(((j['pauses'] as List?) ?? const []).map((v) =>
+      RoutinePauseTiming.fromJson((v as Map).cast<String, dynamic>())));
     run.skipped.addAll((j['skipped'] as List).map((v) => (v as num).toInt()));
     run.intervals.addAll((j['intervals'] as List).map((v) =>
       RoutineMovementTiming.fromJson((v as Map).cast<String, dynamic>())));
@@ -201,10 +258,24 @@ class ActiveRoutineRun {
         run.intervals.any((i) => !run.actuals.containsKey(i.sequence))) {
       throw ArgumentError('Invalid live workout draft');
     }
+    var pauseEnd = run.startMs;
+    for (final p in run.pauses) {
+      if (p.startMs < pauseEnd || p.endMs - run.startMs > 86400000) {
+        throw ArgumentError('Invalid saved pause');
+      }
+      pauseEnd = p.endMs;
+    }
+    if ((run.finishedMs != null && (run.pausedAtMs != null || run.finishedMs! < pauseEnd)) ||
+        (run.pausedAtMs != null && (run.pausedAtMs! < pauseEnd ||
+          run.pausedAtMs! < (run.pendingEndMs ?? run.activeStartMs ?? run.lastEndMs) ||
+          run.pausedAtMs! - run.startMs > 86400000))) {
+      throw ArgumentError('Invalid saved pause state');
+    }
     var end = run.startMs;
     var seq = -1;
     for (final m in run.intervals) {
-      if (m.startMs < end || m.sequence <= seq || m.endMs - run.startMs > 86400000) {
+      if (m.startMs < end || m.sequence <= seq || m.endMs - run.startMs > 86400000 ||
+          m.pausedMs != routinePausedBetween(run.pauses, m.startMs, m.endMs)) {
         throw ArgumentError('Invalid saved clock');
       }
       end = m.endMs; seq = m.sequence;

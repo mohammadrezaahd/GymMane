@@ -22,6 +22,7 @@ import '../widgets/ui_kit.dart';
 import 'circuit_screen.dart';
 import 'plan_import_sheet.dart';
 import 'routine_progress_screen.dart';
+import 'routine_muscle_load_screen.dart';
 
 class RoutinesScreen extends StatelessWidget {
   const RoutinesScreen({super.key});
@@ -1376,6 +1377,11 @@ void showRoutineMenu(BuildContext context, Routine r) {
               OptionItem(titleCase(t.startWorkout), icon: PhosphorIconsRegular.play, onTap: () {
                 Navigator.pop(sheet);
                 fit.startRoutine(r);
+              }),
+            if (r.exerciseIds.isNotEmpty)
+              OptionItem(t.coahosCopy(CoahosCopy.plannedMuscleLoad), icon: PhosphorIconsRegular.chartBar, onTap: () {
+                Navigator.pop(sheet);
+                showRoutineMuscleLoad(context, r);
               }),
             OptionItem(t.coahosCopy(CoahosCopy.routineProgress), icon: PhosphorIconsRegular.chartBar, onTap: () {
               Navigator.pop(sheet);

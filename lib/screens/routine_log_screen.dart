@@ -8,6 +8,7 @@ import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../services/next_routine_plan.dart';
 import 'next_routine_review.dart';
+import 'routine_progress_screen.dart';
 
 String _number(num value) => value == value.round() ? value.round().toString() : value.toString();
 String _date(BuildContext context, DateTime day) => MaterialLocalizations.of(context).formatFullDate(day);
@@ -202,6 +203,10 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
               ('Working sets', '${sessions.fold<int>(0, (n, s) => n + s.setCount)}'),
               ('Volume', fit.volumeLabel(sessions.fold<double>(0, (n, s) => n + s.volume))),
             ]),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(onPressed: fit.sessions.isEmpty ? null : () => showWorkoutProgress(context, fit.sessions),
+              icon: const Icon(Icons.show_chart),
+              label: Text(t.coahosCopy(CoahosCopy.workoutCharts))),
             const SizedBox(height: 20),
             TextField(
               decoration: InputDecoration(prefixIcon: Icon(Icons.search), hintText: t.coahosCopy(CoahosCopy.searchRoutinesOrExercises), border: OutlineInputBorder()),
@@ -890,6 +895,7 @@ class _TimingSummary extends StatelessWidget {
           _timeMetric(t.coahosCopy(CoahosCopy.betweenMovements), timing.restMs, gc.accent),
           _timeMetric(t.coahosCopy(CoahosCopy.setup), timing.setupMs, gc.textSecondary),
           _timeMetric(t.coahosCopy(CoahosCopy.closing), timing.closingMs, gc.textSecondary),
+          if (timing.pausedMs > 0) _timeMetric(t.coahosCopy(CoahosCopy.pausedTime), timing.pausedMs, gc.warn),
         ]),
         const SizedBox(height: 8),
         Text(t.coahosCopy(CoahosCopy.restIsTheIntervalFromEndToThe),

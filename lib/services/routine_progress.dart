@@ -18,6 +18,8 @@ class RoutineProgressPoint {
         metric.volumeKg += s.volume;
         if (s.weight > metric.topLoad) metric.topLoad = s.weight;
         if (s.sec != null) metric.seconds += s.sec!;
+        if (s.sec == null || s.reps > 0 || s.sided) metric.repSets++;
+        if (s.sec != null && s.sec! > 0) metric.timedSets++;
       }
     }
   }
@@ -39,13 +41,16 @@ class RoutineProgressPoint {
 class ExerciseProgress {
   ExerciseProgress(this.name);
   final String name;
-  int sets = 0, reps = 0, seconds = 0;
+  int sets = 0, reps = 0, seconds = 0, repSets = 0, timedSets = 0;
   double topLoad = 0, volumeKg = 0;
 }
 
-List<RoutineProgressPoint> routineProgress(String routineId, Iterable<LoggedSession> sessions) =>
-  (sessions.where((s) => s.routineId == routineId).map(RoutineProgressPoint.new).toList()
+List<RoutineProgressPoint> workoutProgress(Iterable<LoggedSession> sessions) =>
+  (sessions.map(RoutineProgressPoint.new).toList()
     ..sort((a, b) => a.date.compareTo(b.date)));
+
+List<RoutineProgressPoint> routineProgress(String routineId, Iterable<LoggedSession> sessions) =>
+    workoutProgress(sessions.where((s) => s.routineId == routineId));
 
 double? progressChange(double previous, double current) =>
     previous == 0 ? null : (current - previous) / previous * 100;

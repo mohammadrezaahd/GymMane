@@ -2,7 +2,7 @@ name: coahOS Android release candidate
 
 on:
   push:
-    branches: ['release/coahos-android', 'feature/coachos-android-cloud', 'feature/coahos-password-accounts']
+    branches: ['release/coahos-android', 'feature/coachos-android-cloud', 'feature/coahos-password-accounts', 'feature/coahos-v0.5.0']
   workflow_dispatch:
     inputs:
       tag:
@@ -47,7 +47,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Structured routine, timing, disabled awards and data roundtrip
         run: |
-          flutter test test/coahos_release_test.dart test/active_routine_test.dart test/routine_log_test.dart test/routine_notation_test.dart test/routine_exercise_groups_test.dart test/backup_roundtrip_test.dart test/backup_complete_test.dart test/structured_routine_io_test.dart test/next_routine_plan_test.dart test/routine_progress_test.dart test/exercise_lookup_cache_test.dart test/github_updates_test.dart test/cloud_sync_test.dart
+          flutter test test/coahos_release_test.dart test/active_routine_test.dart test/routine_log_test.dart test/routine_notation_test.dart test/routine_exercise_groups_test.dart test/backup_roundtrip_test.dart test/backup_complete_test.dart test/structured_routine_io_test.dart test/next_routine_plan_test.dart test/routine_progress_test.dart test/routine_muscle_load_test.dart test/routines_test.dart test/exercise_lookup_cache_test.dart test/github_updates_test.dart test/cloud_sync_test.dart
       - name: Existing regression suite (awards feature enabled for legacy tests)
         run: flutter test --dart-define=COAHOS_AWARDS_ENABLED=true
       - name: Cloud MCP authentication and data isolation regression suite

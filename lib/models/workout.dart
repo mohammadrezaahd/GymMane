@@ -382,35 +382,68 @@ class RoutineLogMiss {
 /// prescription and of the duration field used by time-based exercises.
 /// Epoch milliseconds make intervals independent of timezone and UI refreshes.
 class RoutineMovementTiming {
-  RoutineMovementTiming(this.sequence, this.startMs, this.endMs) {
-    if (sequence < 0 || startMs < 0 || endMs < startMs) {
+  RoutineMovementTiming(this.sequence, this.startMs, this.endMs, {this.pausedMs = 0}) {
+    if (sequence < 0 || startMs < 0 || endMs < startMs ||
+        pausedMs < 0 || pausedMs > endMs - startMs) {
       throw ArgumentError('Invalid movement interval');
     }
   }
 
-  final int sequence, startMs, endMs;
-  int get durationMs => endMs - startMs;
+  final int sequence, startMs, endMs, pausedMs;
+  int get durationMs => endMs - startMs - pausedMs;
 
-  Map<String, dynamic> toJson() => {'i': sequence, 'start': startMs, 'end': endMs};
+  Map<String, dynamic> toJson() => {
+    'i': sequence, 'start': startMs, 'end': endMs,
+    if (pausedMs > 0) 'paused': pausedMs,
+  };
   factory RoutineMovementTiming.fromJson(Map<String, dynamic> j) => RoutineMovementTiming(
     (j['i'] as num).toInt(), (j['start'] as num).toInt(), (j['end'] as num).toInt(),
+    pausedMs: (j['paused'] as num?)?.toInt() ?? 0,
   );
 }
+
+/// Wall-clock pause intervals are separate from work, rest, setup and closing.
+class RoutinePauseTiming {
+  RoutinePauseTiming(this.startMs, this.endMs) {
+    if (startMs < 0 || endMs < startMs) throw ArgumentError('Invalid pause interval');
+  }
+  final int startMs, endMs;
+  int overlap(int from, int to) {
+    final start = startMs > from ? startMs : from;
+    final end = endMs < to ? endMs : to;
+    return end > start ? end - start : 0;
+  }
+  Map<String, dynamic> toJson() => {'start': startMs, 'end': endMs};
+  factory RoutinePauseTiming.fromJson(Map<String, dynamic> j) =>
+    RoutinePauseTiming((j['start'] as num).toInt(), (j['end'] as num).toInt());
+}
+
+int routinePausedBetween(Iterable<RoutinePauseTiming> pauses, int from, int to) =>
+    pauses.fold<int>(0, (total, pause) => total + pause.overlap(from, to));
 
 /// Snapshot of the live clock. The gap between consecutive movement intervals
 /// is rest, including any time spent entering actuals. Setup and closing time
 /// are explicitly separate, so work + rest + setup + closing = session duration.
 class RoutineRunTiming {
   RoutineRunTiming({required this.startMs, required this.endMs,
-    required List<RoutineMovementTiming> movements, this.demo = false})
-    : movements = List.unmodifiable(movements) {
+    required List<RoutineMovementTiming> movements, this.demo = false,
+    List<RoutinePauseTiming> pauses = const []})
+    : movements = List.unmodifiable(movements), pauses = List.unmodifiable(pauses) {
     if (startMs < 0 || endMs < startMs || endMs - startMs > 86400000 || movements.isEmpty) {
       throw ArgumentError('Invalid session interval');
+    }
+    var pauseEnd = startMs;
+    for (final pause in this.pauses) {
+      if (pause.startMs < pauseEnd || pause.endMs > endMs) {
+        throw ArgumentError('Pause intervals must be ordered and within the session');
+      }
+      pauseEnd = pause.endMs;
     }
     var previousEnd = startMs;
     var previousSequence = -1;
     for (final m in this.movements) {
-      if (m.sequence <= previousSequence || m.startMs < previousEnd || m.endMs > endMs) {
+      if (m.sequence <= previousSequence || m.startMs < previousEnd || m.endMs > endMs ||
+          m.pausedMs != routinePausedBetween(this.pauses, m.startMs, m.endMs)) {
         throw ArgumentError('Movement intervals must be ordered and non-overlapping');
       }
       previousEnd = m.endMs;
@@ -420,12 +453,16 @@ class RoutineRunTiming {
 
   final int startMs, endMs;
   final List<RoutineMovementTiming> movements;
+  final List<RoutinePauseTiming> pauses;
   final bool demo;
 
-  int get totalMs => endMs - startMs;
+  int get wallMs => endMs - startMs;
+  int get pausedMs => routinePausedBetween(pauses, startMs, endMs);
+  int get totalMs => wallMs - pausedMs;
   int get workMs => movements.fold<int>(0, (n, m) => n + m.durationMs);
-  int get setupMs => movements.first.startMs - startMs;
-  int get closingMs => endMs - movements.last.endMs;
+  int _elapsed(int from, int to) => to - from - routinePausedBetween(pauses, from, to);
+  int get setupMs => _elapsed(startMs, movements.first.startMs);
+  int get closingMs => _elapsed(movements.last.endMs, endMs);
   int get restMs => totalMs - workMs - setupMs - closingMs;
 
   RoutineMovementTiming? movement(int sequence) =>
@@ -434,7 +471,7 @@ class RoutineRunTiming {
   int? restBefore(int sequence) {
     for (var i = 0; i < movements.length; i++) {
       if (movements[i].sequence == sequence) {
-        return i == 0 ? null : movements[i].startMs - movements[i - 1].endMs;
+        return i == 0 ? null : _elapsed(movements[i - 1].endMs, movements[i].startMs);
       }
     }
     return null;
@@ -443,6 +480,7 @@ class RoutineRunTiming {
   Map<String, dynamic> toJson() => {
     'start': startMs, 'end': endMs,
     'moves': movements.map((m) => m.toJson()).toList(),
+    if (pauses.isNotEmpty) 'pauses': pauses.map((p) => p.toJson()).toList(),
     if (demo) 'demo': true,
   };
   factory RoutineRunTiming.fromJson(Map<String, dynamic> j) => RoutineRunTiming(
@@ -450,6 +488,8 @@ class RoutineRunTiming {
     endMs: (j['end'] as num).toInt(),
     movements: [for (final item in j['moves'] as List)
       RoutineMovementTiming.fromJson((item as Map).cast<String, dynamic>())],
+    pauses: [for (final item in (j['pauses'] as List?) ?? const [])
+      RoutinePauseTiming.fromJson((item as Map).cast<String, dynamic>())],
     demo: j['demo'] == true,
   );
 }

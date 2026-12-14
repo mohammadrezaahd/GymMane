@@ -31,6 +31,71 @@ void complete(ActiveRoutineRun run, int from, int to) {
 }
 
 void main() {
+  test('pause during setup and movement survives restore without counting paused time', () {
+    var run = create([target(0, 'hold', timed: true)]);
+    run.pause(start + 1000);
+    run = restore(run);
+    expect(run.isPaused, isTrue);
+    expect(run.elapsedMs(start + 9000), 1000);
+    expect(() => run.start(start + 9000), throwsStateError);
+    run.resume(start + 10000);
+    run.start(start + 11000);
+    run.pause(start + 14000);
+    run = restore(run);
+    expect(run.phaseElapsedMs(start + 20000), 3000);
+    expect(() => run.end(start + 20000), throwsStateError);
+    run.resume(start + 24000);
+    run.end(start + 29000);
+    expect(run.confirmActual(), isTrue);
+    run = restore(run);
+    final timing = run.timing!;
+    expect(timing.wallMs, 29000);
+    expect(timing.pausedMs, 19000);
+    expect(timing.workMs, 8000);
+    expect(timing.setupMs, 2000);
+    expect(timing.totalMs, 10000);
+    expect(run.toSession().exercises.single.sets.single.sec, 8);
+    final saved = LoggedSession.fromJson(run.toSession().toJson());
+    expect(saved.routineLog!.timing!.pausedMs, 19000);
+    expect(saved.routineLog!.timing!.movements.single.durationMs, 8000);
+  });
+
+  test('retry restores ready without inventing a completed set or movement time', () {
+    final run = create([target(0, 'hold', timed: true)]);
+    run.start(start + 1000);
+    run.end(start + 4000);
+    run.retryReview();
+    expect(run.phase, RoutineRunPhase.ready);
+    expect(run.completed, 0);
+    expect(run.intervals, isEmpty);
+    complete(run, 6000, 10000);
+    expect(run.timing!.movements.single.durationMs, 4000);
+    expect(run.toSession().exercises.single.sets.single.sec, 4);
+  });
+
+  test('previous reopens a confirmed set for editing and restores skipped steps', () {
+    var run = create([target(0, 'squat'), target(1, 'row')]);
+    complete(run, 1000, 4000);
+    run.previous();
+    run = restore(run);
+    expect(run.phase, RoutineRunPhase.review);
+    expect(run.index, 0);
+    expect(run.weight, '40.0');
+    expect(run.completed, 0);
+    run.reps = '7';
+    expect(run.confirmActual(), isTrue);
+    expect(run.actuals[0]!.reps, 7);
+    expect(run.intervals.single.durationMs, 3000);
+    run.skip(start + 5000);
+    expect(run.phase, RoutineRunPhase.finished);
+    run.previous();
+    expect(run.phase, RoutineRunPhase.ready);
+    expect(run.skipped, isEmpty);
+    complete(run, 6000, 10000);
+    expect(run.toSession().setCount, 2);
+    expect(run.timing!.movements.map((m) => m.sequence), [0, 1]);
+  });
+
   test('ordered round lights only complete when all member sets are confirmed', () {
     final rows = [
       target(0, 'squat', round: 1), target(1, 'row', round: 1),

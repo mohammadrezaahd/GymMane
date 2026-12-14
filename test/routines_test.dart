@@ -32,6 +32,26 @@ void main() {
       return fit.routines.firstWhere((r) => r.id == id);
     }
 
+    test('builder weekly assignments preserve unrelated days and support multiple routines', () {
+      final bench = idOf('Barbell Bench Press');
+      final a = routineWith([bench], name: 'A');
+      final b = routineWith([bench], name: 'B');
+      if (fit.multiPlan) fit.toggleMultiPlan();
+      fit.assignRoutineToDay(1, b.id);
+      fit.assignRoutineToDay(3, a.id);
+      fit.assignRoutineToDay(5, b.id);
+      expect(fit.saveRoutineStructure(a, scheduleChanges: {1: true, 3: false}), isTrue);
+      expect(fit.planIdsOn(1), [a.id]);
+      expect(fit.planIdsOn(3), isEmpty);
+      expect(fit.planIdsOn(5), [b.id]);
+      expect(fit.saveRoutineStructure(a, scheduleChanges: {8: true}), isFalse);
+      fit.toggleMultiPlan();
+      expect(fit.saveRoutineStructure(a, scheduleChanges: {5: true}), isTrue);
+      expect(fit.planIdsOn(5), [b.id, a.id]);
+      expect(fit.saveRoutineStructure(a, scheduleChanges: {5: false}), isTrue);
+      expect(fit.planIdsOn(5), [b.id]);
+    });
+
     test('planned sets open the workout with their type, reps and weight', () {
       final bench = idOf('Barbell Bench Press');
       final r = routineWith([bench]);
