@@ -63,7 +63,7 @@ async function browserConnect(key){
     check(res?.status()===200,'Chromium consent page loaded');
     const policies=(await res.headersArray()).filter(h=>h.name.toLowerCase()==='content-security-policy').map(h=>h.value);
     check(policies.length>0&&policies.every(p=>!p.includes('form-action')||p.includes(callback)),'all browser CSP policies allow exact OAuth callback');
-    await page.getByLabel('Your coahOS account key').fill(key);
+    try{await page.getByLabel('Your coahOS account key').fill(key);}catch{throw Error('Chromium could not fill synthetic account credential');}
     await page.getByRole('button',{name:'Authorize connection'}).click({noWaitAfter:true});
     try{await page.waitForURL(u=>u.origin==='https://chatgpt.com'&&u.pathname==='/connector_platform_oauth_redirect',{timeout:15000,waitUntil:'domcontentloaded'});}catch{throw Error(blocked?'Chromium CSP blocked OAuth form redirect':'Chromium did not reach callback');}
     check(!blocked&&!!captured&&captured.searchParams.get('state')===state&&captured.searchParams.get('iss')===origin,'real Chromium POST follows 303 to exact ChatGPT callback');
