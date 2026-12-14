@@ -46,6 +46,7 @@ import '../services/voice_coach.dart';
 import '../services/workout_import.dart';
 import '../services/active_routine.dart';
 import '../services/routine_log.dart';
+import '../services/structured_routine_io.dart';
 
 part 'awards_state.dart';
 part 'circuit_state.dart';
@@ -1242,6 +1243,26 @@ class FitState extends FitCore
     }
     return lines.join('\n');
   }
+
+  RoutineBundle? previewRoutineBundle(String raw) => prepareRoutineBundle(raw,
+    findExercise: exerciseById,
+    routineIdInUse: (id) => routines.any((r) => r.id == id) || sessions.any((s) => s.routineId == id),
+    seed: DateTime.now().microsecondsSinceEpoch.toString(),
+  );
+
+  int addRoutineBundle(String raw) {
+    final bundle = previewRoutineBundle(raw);
+    if (bundle == null) return 0;
+    // Preparation has validated every referenced exercise, target and group.
+    // Append only: never replace settings, history or weekly assignments.
+    customExercises.addAll(bundle.custom);
+    routines.addAll(bundle.routines);
+    persistNow();
+    notifyListeners();
+    return bundle.routines.length;
+  }
+
+  String exportRoutineBundle(List<Routine> list) => encodeRoutineBundle(list, customExercises);
 
   ({int added, List<String> missed, bool readable}) importPlan(String raw, {bool schedule = false}) {
     final plans = parsePlan(raw);

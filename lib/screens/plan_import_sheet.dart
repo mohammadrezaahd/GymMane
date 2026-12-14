@@ -9,6 +9,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../l10n/l10n.dart';
 import '../models/workout.dart';
 import '../services/plan_share.dart';
+import '../services/structured_routine_io.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -27,7 +28,7 @@ Future<void> sharePlan(List<Routine> routines, {String? title}) async {
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
-    await shareFile('gymmane-${slug.isEmpty ? 'plan' : slug}.json', utf8Bytes(fit.exportPlanJson(routines)),
+    await shareFile('gymmane-${slug.isEmpty ? 'plan' : slug}.json', utf8Bytes(fit.structuredRoutinePlayerEnabled ? fit.exportRoutineBundle(routines) : fit.exportPlanJson(routines)),
         mime: 'application/json', text: '${fit.planSummaryText(routines)}\n\n${t.shareMessage(name)}', subject: name);
   } catch (_) {}
 }
@@ -65,6 +66,8 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
   late final TextEditingController _text = TextEditingController(text: widget.initial ?? '');
   late bool _field = widget.initial == null;
   List<PlanRoutine> _plans = const [];
+  RoutineBundle? _bundle;
+  String? _bundleError;
   bool _schedule = false;
 
   @override
@@ -80,8 +83,18 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
   }
 
   void _parse() {
-    final plans = _text.text.trim().isEmpty ? const <PlanRoutine>[] : parsePlan(_text.text);
+    RoutineBundle? bundle;
+    String? error;
+    List<PlanRoutine> plans = const [];
+    try {
+      bundle = fit.previewRoutineBundle(_text.text);
+      if (bundle == null && _text.text.trim().isNotEmpty) plans = parsePlan(_text.text);
+    } catch (e) {
+      error = e is FormatException ? e.message.toString() : 'Invalid structured routine file.';
+    }
     setState(() {
+      _bundle = bundle;
+      _bundleError = error;
       _plans = plans;
       _schedule = plans.any((p) => p.days.isNotEmpty) && fit.weeklyPlan.isEmpty;
     });
@@ -123,6 +136,18 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
       accent: changed ? gc.sage : gc.warn,
     );
     Navigator.of(context).pop();
+  }
+
+  void _applyBundle() {
+    try {
+      final count = fit.addRoutineBundle(_text.text);
+      if (count == 0) return;
+      showNotchToast(context, t.routinesAdded(count), subtitle: 'Existing routines and workout history kept.',
+        icon: PhosphorIconsFill.checkCircle, accent: context.gc.sage);
+      Navigator.of(context).pop();
+    } catch (e) {
+      setState(() => _bundleError = e is FormatException ? e.message.toString() : 'Unable to import this routine.');
+    }
   }
 
   String _days(List<int> days) => days.map(t.weekdayShort).join(', ');
@@ -174,7 +199,24 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
                 _action(gc, PhosphorIconsRegular.fileArrowUp, t.chooseFile, _file),
               ]),
             ],
-            if (preview != null && preview.routines > 0) ...[
+            if (_bundleError != null) ...[
+              const SizedBox(height: 12),
+              Text(_bundleError!, style: TextStyle(color: gc.warn)),
+              if (!_field) TextButton(onPressed: () => setState(() => _field = true), child: Text(t.chooseFile)),
+            ] else if (_bundle != null) ...[
+              const SizedBox(height: 16),
+              Text('${_bundle!.routines.length} structured routines · ${_bundle!.slots} exercises',
+                style: TextStyle(fontWeight: FontWeight.w700, color: gc.text)),
+              const SizedBox(height: 8),
+              for (final r in _bundle!.routines)
+                ListTile(dense: true, title: Text(r.name),
+                  subtitle: Text('${r.exerciseGroups.length} repeat groups · ${r.exerciseIds.length} exercise slots')),
+              const SizedBox(height: 8),
+              Text('Adds new copies. Existing workouts, routines, schedules and settings stay unchanged.',
+                style: TextStyle(color: gc.textSecondary)),
+              const SizedBox(height: 12),
+              PrimaryButton(label: t.addToMyRoutines, onTap: _applyBundle),
+            ] else if (preview != null && preview.routines > 0) ...[
               const SizedBox(height: 18),
               Text('${t.routineCount(preview.routines)} · ${t.exerciseCount(preview.added)}'.toUpperCase(),
                   style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
