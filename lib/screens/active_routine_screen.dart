@@ -135,7 +135,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
           if (!mounted) return;
           if (plan == null) { setState(() => _saving = false); return; }
           if (!fit.saveActiveRoutine(nextPlan: plan) && mounted) {
-            setState(() { _saving = false; _error = 'Unable to save. The routine may have changed; review again.'; });
+            setState(() { _saving = false; _error = t.coahosCopy(CoahosCopy.nextPlanSaveFailed); });
           }
         } catch (error) {
           if (mounted) setState(() { _saving = false; _error = 'Unable to save: $error'; });

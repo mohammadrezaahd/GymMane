@@ -62,7 +62,7 @@ class AboutScreen extends StatelessWidget {
             _hero(gc),
             if (githubUpdatesAvailable) ...[
               const SizedBox(height: 12),
-              OutlinedButton.icon(onPressed: () => showCoahosUpdates(context), icon: const Icon(Icons.system_update_alt), label: const Text('Check for updates')),
+              OutlinedButton.icon(onPressed: () => showCoahosUpdates(context), icon: const Icon(Icons.system_update_alt), label: Text(t.coahosCopy(CoahosCopy.checkForUpdates))),
             ],
             const SizedBox(height: 20),
             _group(gc, [

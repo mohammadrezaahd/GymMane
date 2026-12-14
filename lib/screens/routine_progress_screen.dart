@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../models/workout.dart';
 import '../services/routine_progress.dart';
 import '../state/fit_state.dart';
@@ -13,11 +15,11 @@ Future<void> showRoutineProgress(BuildContext context, Routine routine) async {
 Future<void> pickRoutineProgress(BuildContext context) async {
   final routines = fit.routines.where((r) => r.exerciseIds.isNotEmpty).toList();
   if (routines.isEmpty) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Create a routine first.')));
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(t.coahosCopy(CoahosCopy.createRoutineFirst))));
     return;
   }
   final selected = await showDialog<Routine>(context: context, builder: (dialog) =>
-    SimpleDialog(title: const Text('Routine progress'), children: [
+    SimpleDialog(title: Text(t.coahosCopy(CoahosCopy.routineProgress)), children: [
       for (final r in routines) SimpleDialogOption(onPressed: () => Navigator.pop(dialog, r),
         child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(fit.routineTitle(r)))),
     ]));
@@ -49,53 +51,53 @@ class _RoutineProgressScreenState extends State<RoutineProgressScreen> {
     final exercise = _exercise != null && ids.containsKey(_exercise) ? _exercise : ids.keys.firstOrNull;
     final exercisePoints = [for (final p in points) if (p.exercises[exercise] case final e?) (p.date, e)];
     final series = [
-      ('Highest load', 'kg', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.topLoad)]),
-      ('Total reps', 'reps', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.reps.toDouble())]),
-      ('External load volume', 'kg', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.volumeKg)]),
-      ('Recorded hold / movement time', 'sec', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.seconds.toDouble())]),
+      (t.coahosCopy(CoahosCopy.highestLoad), 'kg', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.topLoad)]),
+      (t.coahosCopy(CoahosCopy.totalReps), 'reps', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.reps.toDouble())]),
+      (t.coahosCopy(CoahosCopy.externalLoadVolume), 'kg', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.volumeKg)]),
+      (t.coahosCopy(CoahosCopy.recordedMovementTime), 'sec', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.seconds.toDouble())]),
     ];
     final children = <Widget>[
       Text(widget.name, style: Theme.of(context).textTheme.headlineMedium),
       const SizedBox(height: 6),
-      const Text('Compare actual recorded workouts. Changing your future targets does not rewrite these charts.'),
+      Text(t.coahosCopy(CoahosCopy.progressHint)),
       const SizedBox(height: 12),
-      Wrap(spacing: 8, children: [for (final (n, label) in [(0, 'All time'), (30, '30 days'), (90, '90 days')])
+      Wrap(spacing: 8, children: [for (final (n, label) in [(0, t.coahosCopy(CoahosCopy.allTime)), (30, t.coahosCopy(CoahosCopy.last30Days)), (90, t.coahosCopy(CoahosCopy.last90Days))])
         ChoiceChip(label: Text(label), selected: _range == n, onSelected: (_) => setState(() => _range = n))]),
       const SizedBox(height: 12),
       if (points.isEmpty)
-        const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('No workouts recorded for this routine in the selected period.')))
+        Card(child: Padding(padding: const EdgeInsets.all(24), child: Text(t.coahosCopy(CoahosCopy.noRoutineWorkouts))))
       else ...[
         Text('${points.length} workouts · ${points.fold<int>(0, (n, p) => n + p.sets)} working sets',
           style: Theme.of(context).textTheme.titleMedium),
-        _TrendCard(title: 'External load volume', unit: 'kg', points: [for (final p in points) (p.date, p.volumeKg)]),
-        _TrendCard(title: 'Working sets', unit: 'sets', points: [for (final p in points) (p.date, p.sets.toDouble())]),
-        _TrendCard(title: 'Planned targets completed', unit: '%', points: [for (final p in points) if (p.completion case final c?) (p.date, c)]),
-        _TrendCard(title: 'Session duration', unit: 'min', points: [for (final p in points) if (p.minutes > 0) (p.date, p.minutes)]),
+        _TrendCard(title: t.coahosCopy(CoahosCopy.externalLoadVolume), unit: 'kg', points: [for (final p in points) (p.date, p.volumeKg)]),
+        _TrendCard(title: t.coahosCopy(CoahosCopy.workingSets), unit: 'sets', points: [for (final p in points) (p.date, p.sets.toDouble())]),
+        _TrendCard(title: t.coahosCopy(CoahosCopy.targetsCompleted), unit: '%', points: [for (final p in points) if (p.completion case final c?) (p.date, c)]),
+        _TrendCard(title: t.coahosCopy(CoahosCopy.sessionDuration), unit: 'min', points: [for (final p in points) if (p.minutes > 0) (p.date, p.minutes)]),
         const SizedBox(height: 12),
-        Text('Exercise progress', style: Theme.of(context).textTheme.titleLarge),
-        const Text('All occurrences of the selected exercise in this routine.'),
+        Text(t.coahosCopy(CoahosCopy.exerciseProgress), style: Theme.of(context).textTheme.titleLarge),
+        Text(t.coahosCopy(CoahosCopy.exerciseOccurrencesHint)),
         const SizedBox(height: 8),
         if (exercise != null) ...[
           DropdownButtonFormField<String>(initialValue: exercise, isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Exercise', border: OutlineInputBorder()),
+            decoration: InputDecoration(labelText: t.coahosCopy(CoahosCopy.exerciseLabel), border: OutlineInputBorder()),
             items: [for (final e in ids.entries) DropdownMenuItem(value: e.key,
               child: Text(e.value, overflow: TextOverflow.ellipsis))],
             onChanged: (id) => setState(() => _exercise = id)),
           const SizedBox(height: 8),
-          Wrap(spacing: 6, children: [for (final (i, label) in ['Load', 'Reps', 'Volume', 'Time'].indexed)
+          Wrap(spacing: 6, children: [for (final (i, label) in [t.coahosCopy(CoahosCopy.loadLabel), t.coahosCopy(CoahosCopy.repsLabel), t.coahosCopy(CoahosCopy.volumeLabel), t.coahosCopy(CoahosCopy.timeLabel)].indexed)
             ChoiceChip(label: Text(label), selected: _metric == i, onSelected: (_) => setState(() => _metric = i))]),
           _TrendCard(title: series[_metric].$1, unit: series[_metric].$2, points: series[_metric].$3),
         ],
         const SizedBox(height: 8),
-        const Text('Volume counts recorded external load only; bodyweight, assistance and changes in exercise mix can affect comparisons. Duration and volume alone do not measure strength gains.'),
+        Text(t.coahosCopy(CoahosCopy.progressVolumeHint)),
         const SizedBox(height: 12),
-        Text('Recent workouts', style: Theme.of(context).textTheme.titleLarge),
+        Text(t.coahosCopy(CoahosCopy.recentWorkouts), style: Theme.of(context).textTheme.titleLarge),
         for (final p in points.reversed.take(12))
           ListTile(title: Text(_date(context, p.session.day)), subtitle: Text('${p.sets} sets · ${_n(p.volumeKg)} kg · ${_n(p.minutes)} min'),
             trailing: const Icon(Icons.chevron_right), onTap: () { Navigator.pop(context); fit.openWorkout(p.session); }),
       ],
     ];
-    return Scaffold(appBar: AppBar(title: const Text('Routine progress')),
+    return Scaffold(appBar: AppBar(title: Text(t.coahosCopy(CoahosCopy.routineProgress))),
       body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760),
         child: ListView.builder(padding: const EdgeInsets.all(16), itemCount: children.length,
           itemBuilder: (_, i) => children[i])))));
@@ -118,11 +120,11 @@ class _TrendCard extends StatelessWidget {
     return Card(margin: const EdgeInsets.only(top: 12), child: Padding(
       padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(title, style: theme.textTheme.titleMedium),
-        if (latest == null) const Text('No recorded values for this metric.')
+        if (latest == null) Text(t.coahosCopy(CoahosCopy.noMetricValues))
         else ...[
           Text('${_n(latest)} $unit', style: theme.textTheme.headlineSmall),
-          if (delta != null) Text('${delta > 0 ? '+' : ''}${_n(delta)} $unit${pct == null ? '' : ' (${pct > 0 ? '+' : ''}${_n(pct)}%)'} vs previous workout'),
-          if (points.length == 1) const Text('Record another comparable workout to see a trend.'),
+          if (delta != null) Text('${delta > 0 ? '+' : ''}${_n(delta)} $unit${pct == null ? '' : ' (${pct > 0 ? '+' : ''}${_n(pct)}%)'} ${t.coahosCopy(CoahosCopy.vsPreviousWorkout)}'),
+          if (points.length == 1) Text(t.coahosCopy(CoahosCopy.anotherWorkoutTrend)),
           const SizedBox(height: 10),
           Semantics(label: '$title, ${points.length} workouts, latest ${_n(latest)} $unit',
             child: RepaintBoundary(child: SizedBox(height: 125,

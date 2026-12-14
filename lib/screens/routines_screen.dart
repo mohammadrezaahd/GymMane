@@ -1377,7 +1377,7 @@ void showRoutineMenu(BuildContext context, Routine r) {
                 Navigator.pop(sheet);
                 fit.startRoutine(r);
               }),
-            OptionItem('Routine progress', icon: PhosphorIconsRegular.chartBar, onTap: () {
+            OptionItem(t.coahosCopy(CoahosCopy.routineProgress), icon: PhosphorIconsRegular.chartBar, onTap: () {
               Navigator.pop(sheet);
               showRoutineProgress(context, r);
             }),

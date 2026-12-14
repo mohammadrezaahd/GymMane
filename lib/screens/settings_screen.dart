@@ -151,7 +151,7 @@ class SettingsScreen extends StatelessWidget {
       case 'general':
         return [
           if (githubUpdatesAvailable) ...[
-            OutlinedButton.icon(onPressed: () => showCoahosUpdates(context), icon: const Icon(Icons.system_update_alt), label: const Text('Check for updates')),
+            OutlinedButton.icon(onPressed: () => showCoahosUpdates(context), icon: const Icon(Icons.system_update_alt), label: Text(t.coahosCopy(CoahosCopy.checkForUpdates))),
             const SizedBox(height: 12),
           ],
           _card(gc, [
@@ -976,7 +976,7 @@ class SettingsScreen extends StatelessWidget {
     const r = PhosphorIconsRegular.gearSix;
     return [
       _Category('general', PhosphorIconsRegular.slidersHorizontal, _sectionTitle('general'), [
-        if (githubUpdatesAvailable) ('Check for updates', PhosphorIconsRegular.downloadSimple),
+        if (githubUpdatesAvailable) (t.coahosCopy(CoahosCopy.checkForUpdates), PhosphorIconsRegular.downloadSimple),
         (t.theme, PhosphorIconsRegular.moon),
         (t.languageLabel, PhosphorIconsRegular.translate),
         (t.unitsLabel, PhosphorIconsRegular.scales),

@@ -12,6 +12,19 @@ void main() {
       }
     }
   });
+  test('0.2.0 features have localized labels in supported languages', () {
+    for (final (language, keep, update) in [
+      ('en', 'Keep all same', 'Check for updates'),
+      ('es', 'Mantener todo igual', 'Buscar actualizaciones'),
+      ('de', 'Alles unverändert lassen', 'Nach Updates suchen'),
+      ('fa', 'همه بدون تغییر بمانند', 'بررسی به‌روزرسانی'),
+    ]) {
+      setAppLanguage(language);
+      expect(t.coahosCopy(CoahosCopy.keepAllSame), keep);
+      expect(t.coahosCopy(CoahosCopy.checkForUpdates), update);
+      expect(t.coahosCopy(CoahosCopy.routineProgress), isNotEmpty);
+    }
+  });
   test('structured training copy follows selected language', () {
     setAppLanguage('en');
     expect(t.coahosCopy(CoahosCopy.workoutLogs), 'Workout logs');

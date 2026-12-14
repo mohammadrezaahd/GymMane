@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../models/workout.dart';
 import '../services/plan_share.dart';
 import '../services/structured_routine_io.dart';
@@ -90,7 +91,7 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
       bundle = fit.previewRoutineBundle(_text.text);
       if (bundle == null && _text.text.trim().isNotEmpty) plans = parsePlan(_text.text);
     } catch (e) {
-      error = e is FormatException ? e.message.toString() : 'Invalid structured routine file.';
+      error = e is FormatException ? e.message.toString() : t.coahosCopy(CoahosCopy.invalidStructuredRoutine);
     }
     setState(() {
       _bundle = bundle;
@@ -142,11 +143,11 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
     try {
       final count = fit.addRoutineBundle(_text.text);
       if (count == 0) return;
-      showNotchToast(context, t.routinesAdded(count), subtitle: 'Existing routines and workout history kept.',
+      showNotchToast(context, t.routinesAdded(count), subtitle: t.coahosCopy(CoahosCopy.routineImportKept),
         icon: PhosphorIconsFill.checkCircle, accent: context.gc.sage);
       Navigator.of(context).pop();
     } catch (e) {
-      setState(() => _bundleError = e is FormatException ? e.message.toString() : 'Unable to import this routine.');
+      setState(() => _bundleError = e is FormatException ? e.message.toString() : t.coahosCopy(CoahosCopy.unableImportRoutine));
     }
   }
 
@@ -212,7 +213,7 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
                 ListTile(dense: true, title: Text(r.name),
                   subtitle: Text('${r.exerciseGroups.length} repeat groups · ${r.exerciseIds.length} exercise slots')),
               const SizedBox(height: 8),
-              Text('Adds new copies. Existing workouts, routines, schedules and settings stay unchanged.',
+              Text(t.coahosCopy(CoahosCopy.routineImportHint),
                 style: TextStyle(color: gc.textSecondary)),
               const SizedBox(height: 12),
               PrimaryButton(label: t.addToMyRoutines, onTap: _applyBundle),

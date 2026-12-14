@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../models/workout.dart';
 import '../services/next_routine_plan.dart';
 import '../state/fit_state.dart';
 
 String _num(num? n) => n == null ? '' : n == n.round() ? n.round().toString() : n.toString();
 String _target(PlannedSet p, bool timed) => [
-  if (timed) p.sec == null ? 'Open time' : '${p.sec} sec'
-  else p.repsLabel == null ? 'Open reps' : '${p.repsLabel} reps',
-  p.weightKg == null ? 'Open load' : '${_num(p.weightKg)} kg',
-  if (p.executionMode == ExecutionMode.each) 'Each side',
-  if (p.executionMode == ExecutionMode.pair) 'Per implement',
+  if (timed) p.sec == null ? t.coahosCopy(CoahosCopy.openTime) : '${p.sec} sec'
+  else p.repsLabel == null ? t.coahosCopy(CoahosCopy.openReps) : '${p.repsLabel} reps',
+  p.weightKg == null ? t.coahosCopy(CoahosCopy.openLoad) : '${_num(p.weightKg)} kg',
+  if (p.executionMode == ExecutionMode.each) t.coahosCopy(CoahosCopy.eachSideTarget),
+  if (p.executionMode == ExecutionMode.pair) t.coahosCopy(CoahosCopy.perImplementTarget),
 ].join(' · ');
 String _actual(LoggedSet a) => [
   if (a.sec != null) '${a.sec} sec'
@@ -49,14 +51,14 @@ class _NextRoutineReviewState extends State<_NextRoutineReview> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Plan next workout')),
+    appBar: AppBar(title: Text(t.coahosCopy(CoahosCopy.planNextWorkout))),
     body: SafeArea(child: Column(children: [
       Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(widget.name, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 6),
-        const Text('Your completed workout is recorded as performed. Edit only the targets you want next time. Repeat-group targets apply to every round.'),
-        CheckboxListTile(contentPadding: EdgeInsets.zero, title: const Text('Keep all same'),
-          subtitle: const Text('Save this workout without changing the routine.'),
+        Text(t.coahosCopy(CoahosCopy.nextWorkoutReviewHint)),
+        CheckboxListTile(contentPadding: EdgeInsets.zero, title: Text(t.coahosCopy(CoahosCopy.keepAllSame)),
+          subtitle: Text(t.coahosCopy(CoahosCopy.keepRoutineHint)),
           value: _keepAll, onChanged: (v) => setState(() => _keepAll = v ?? false)),
       ])),
       Expanded(child: ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -68,21 +70,21 @@ class _NextRoutineReviewState extends State<_NextRoutineReview> {
             title: Text(row.name, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text([if (row.section != null) row.section!, row.rounds == null ? 'Set ${row.index + 1}' : 'All ${row.rounds} rounds'].join(' · ')),
-              Text('Actual: ${actual == null ? 'Not logged' : _actual(actual)}${row.actuals.length > 1 ? ' (last of ${row.actuals.length})' : ''}'),
-              Text('Next: ${_target(_keepAll ? row.plan : draft.value(row), row.timed)}',
+              Text('${t.coahosCopy(CoahosCopy.actualLabel)}: ${actual == null ? t.coahosCopy(CoahosCopy.notLogged) : _actual(actual)}${row.actuals.length > 1 ? ' (last of ${row.actuals.length})' : ''}'),
+              Text('${t.coahosCopy(CoahosCopy.nextTargetLabel)}: ${_target(_keepAll ? row.plan : draft.value(row), row.timed)}',
                 style: TextStyle(fontWeight: changed ? FontWeight.bold : FontWeight.normal,
                   color: changed ? Theme.of(context).colorScheme.primary : null)),
             ]),
-            trailing: IconButton(tooltip: 'Edit next target', icon: const Icon(Icons.edit_outlined),
+            trailing: IconButton(tooltip: t.coahosCopy(CoahosCopy.editNextTarget), icon: const Icon(Icons.edit_outlined),
               onPressed: _keepAll ? null : () => _edit(row)),
           ));
         })),
       Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         OutlinedButton(onPressed: () => Navigator.pop(context, draft.result(keepAll: true)),
-          child: const Text('Keep all same & save')),
+          child: Text(t.coahosCopy(CoahosCopy.keepAllAndSave))),
         const SizedBox(height: 8),
         FilledButton(onPressed: () => Navigator.pop(context, draft.result(keepAll: _keepAll)),
-          child: Text(_keepAll || draft.changedCount == 0 ? 'Save workout' : 'Save workout & ${draft.changedCount} target changes')),
+          child: Text(_keepAll || draft.changedCount == 0 ? t.coahosCopy(CoahosCopy.saveWorkout) : '${t.coahosCopy(CoahosCopy.saveWithChanges)} (${draft.changedCount})')),
       ])),
     ])),
   );
@@ -115,7 +117,7 @@ class _NextTargetEditorState extends State<_NextTargetEditor> {
           pieces.length > (timed ? 1 : 2) ||
           pieces.length == 2 && (max == null || max < first || max > 999)) ||
         kgText.isNotEmpty && (kg == null || !kg.isFinite || kg < 0 || kg > 1000)) {
-      setState(() => _error = 'Enter a valid positive target and load from 0 to 1000 kg, or leave open.');
+      setState(() => _error = t.coahosCopy(CoahosCopy.invalidNextTarget));
       return;
     }
     final old = widget.current;
@@ -129,18 +131,18 @@ class _NextTargetEditorState extends State<_NextTargetEditor> {
     title: Text(widget.row.name),
     content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       TextField(controller: _reps, keyboardType: TextInputType.text,
-        decoration: InputDecoration(labelText: widget.row.timed ? 'Seconds' : 'Reps or range (8-10)', hintText: 'Open')),
+        decoration: InputDecoration(labelText: widget.row.timed ? t.coahosCopy(CoahosCopy.secondsLabel) : t.coahosCopy(CoahosCopy.repsOrRange), hintText: t.coahosCopy(CoahosCopy.openTarget))),
       const SizedBox(height: 10),
       TextField(controller: _kg, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(labelText: 'Load (kg)', hintText: 'Open')),
+        decoration: InputDecoration(labelText: t.coahosCopy(CoahosCopy.loadKg), hintText: t.coahosCopy(CoahosCopy.openTarget))),
       if (widget.row.lastActual case final a?)
         TextButton(onPressed: () => setState(() {
           _reps.text = widget.row.timed ? _num(a.sec) : _num(a.reps);
           _kg.text = _num(a.weight);
-        }), child: const Text('Use last actual')),
+        }), child: Text(t.coahosCopy(CoahosCopy.useLastActual))),
       if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
     ])),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-      FilledButton(onPressed: _save, child: const Text('Apply target'))],
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(t.coahosCopy(CoahosCopy.cancelAction))),
+      FilledButton(onPressed: _save, child: Text(t.coahosCopy(CoahosCopy.applyTarget)))],
   );
 }

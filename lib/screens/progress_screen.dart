@@ -7,6 +7,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../app/desktop.dart';
 import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../models/progress_shot.dart';
 import '../models/exercise.dart' show exerciseName;
 import '../models/workout.dart';
@@ -64,7 +65,7 @@ class ProgressScreen extends StatelessWidget {
       ],
     );
     final cards = <Widget>[
-      OutlinedButton.icon(onPressed: () => pickRoutineProgress(context), icon: const Icon(Icons.show_chart), label: const Text('Routine progress')),
+      OutlinedButton.icon(onPressed: () => pickRoutineProgress(context), icon: const Icon(Icons.show_chart), label: Text(t.coahosCopy(CoahosCopy.routineProgress))),
       if (fit.sessions.isEmpty) _setupCard(context, gc),
       _heroRow(context, gc, change, bw),
       _consistency(context, gc),
@@ -110,7 +111,7 @@ class ProgressScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            OutlinedButton.icon(onPressed: () => pickRoutineProgress(context), icon: const Icon(Icons.show_chart), label: const Text('Routine progress')),
+            OutlinedButton.icon(onPressed: () => pickRoutineProgress(context), icon: const Icon(Icons.show_chart), label: Text(t.coahosCopy(CoahosCopy.routineProgress))),
             const SizedBox(height: 12),
             if (fit.sessions.isEmpty) ...[
               _setupCard(context, gc),

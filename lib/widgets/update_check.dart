@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config/coahos.dart';
@@ -28,7 +30,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       }
       if (mounted) Navigator.pop(context);
     } catch (_) {
-      if (mounted) setState(() { _opening = false; _error = 'Could not open the APK download.'; });
+      if (mounted) setState(() { _opening = false; _error = t.coahosCopy(CoahosCopy.downloadOpenFailed); });
     }
   }
 
@@ -37,32 +39,32 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     future: _check, builder: (context, snapshot) {
       final waiting = snapshot.connectionState != ConnectionState.done;
       final candidate = snapshot.data;
-      return AlertDialog(title: const Text('Check for updates'),
+      return AlertDialog(title: Text(t.coahosCopy(CoahosCopy.checkForUpdates)),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Installed version: $coahosVersion'),
+          Text('${t.coahosCopy(CoahosCopy.installedVersion)}: $coahosVersion'),
           const SizedBox(height: 12),
           if (waiting) ...[
             const LinearProgressIndicator(),
             const SizedBox(height: 8),
-            const Text('Checking GitHub releases…'),
+            Text(t.coahosCopy(CoahosCopy.checkingReleases)),
           ] else if (snapshot.hasError)
-            const Text('Could not verify an update. Check your internet connection and try again. No files were changed.')
+            Text(t.coahosCopy(CoahosCopy.updateVerificationFailed))
           else if (candidate == null)
-            const Text('You have the latest published coahOS version. Draft releases are not available.')
+            Text(t.coahosCopy(CoahosCopy.latestPublishedVersion))
           else ...[
-            Text('Version ${candidate.version} is available${candidate.prerelease ? ' (test release)' : ''}.',
+            Text('${t.coahosCopy(CoahosCopy.newVersionAvailable)}: ${candidate.version}${candidate.prerelease ? ' (${t.coahosCopy(CoahosCopy.testRelease)})' : ''}',
               style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
-            const Text('Download the APK directly from GitHub, then open it to install over coahOS. Do not uninstall the current app. Export a backup first; Android checks the package signature before allowing the update.'),
+            Text(t.coahosCopy(CoahosCopy.updateDownloadHint)),
           ],
           if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ]),
         actions: [
-          TextButton(onPressed: _opening ? null : () => Navigator.pop(context), child: const Text('Close')),
+          TextButton(onPressed: _opening ? null : () => Navigator.pop(context), child: Text(t.coahosCopy(CoahosCopy.closeAction))),
           if (!waiting && snapshot.hasError)
-            TextButton(onPressed: () => setState(() { _check = checkGitHubUpdate(); _error = null; }), child: const Text('Retry')),
+            TextButton(onPressed: () => setState(() { _check = checkGitHubUpdate(); _error = null; }), child: Text(t.coahosCopy(CoahosCopy.retryAction))),
           if (!waiting && candidate != null && !snapshot.hasError)
-            FilledButton(onPressed: _opening ? null : () => _download(candidate), child: Text(_opening ? 'Opening…' : 'Download APK')),
+            FilledButton(onPressed: _opening ? null : () => _download(candidate), child: Text(_opening ? t.coahosCopy(CoahosCopy.openingDownload) : t.coahosCopy(CoahosCopy.downloadApk))),
         ]);
     },
   );

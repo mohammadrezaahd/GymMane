@@ -908,7 +908,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                           label: Text(t.coahosCopy(CoahosCopy.logWorkout)),
                         ),
                         TextButton.icon(onPressed: !_dirty && count > 0 ? () => showRoutineProgress(context, _source) : null,
-                          icon: const Icon(Icons.show_chart, size: 18), label: const Text('Routine progress')),
+                          icon: const Icon(Icons.show_chart, size: 18), label: Text(t.coahosCopy(CoahosCopy.routineProgress))),
                         TextButton.icon(onPressed: !_dirty ? () => fit.pushRoute('workout-logs') : null,
                           icon: const Icon(Icons.history, size: 18), label: Text(t.coahosCopy(CoahosCopy.workoutLogs))),
                       ]),
