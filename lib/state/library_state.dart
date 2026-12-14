@@ -11,13 +11,14 @@ mixin LibraryState on FitCore {
   int _customSeq = 0;
   List<Exercise>? _builtInExercises;
 
-  List<Exercise> get allExercises => [
-        ...(_builtInExercises ??= [
-          for (final e in kExercises)
-            if (secondaryOverride[e.id] case final s?) e.copyWith(secondary: _cleanSecondary(e.primary, s)) else e,
-        ]),
-        ...customExercises,
-      ];
+  List<Exercise> get _catalog => _builtInExercises ??= [
+    for (final e in kExercises)
+      if (secondaryOverride[e.id] case final s?) e.copyWith(secondary: _cleanSecondary(e.primary, s)) else e,
+  ];
+  List<Exercise>? _indexedCatalog;
+  Map<String, Exercise> _catalogIndex = {};
+
+  List<Exercise> get allExercises => [..._catalog, ...customExercises];
 
   bool hasSecondaryOverride(String id) => secondaryOverride.containsKey(id);
 
@@ -69,7 +70,16 @@ mixin LibraryState on FitCore {
   }
 
   Exercise? exerciseById(String id) {
-    for (final e in allExercises) {
+    final catalog = _catalog;
+    if (!identical(catalog, _indexedCatalog)) {
+      _catalogIndex = {};
+      for (final e in catalog) { _catalogIndex.putIfAbsent(e.id, () => e); }
+      _indexedCatalog = catalog;
+    }
+    final builtIn = _catalogIndex[id];
+    if (builtIn != null) return builtIn;
+    // Custom exercises are mutable; never cache them across imports or edits.
+    for (final e in customExercises) {
       if (e.id == id) return e;
     }
     return null;

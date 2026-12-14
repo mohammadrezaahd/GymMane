@@ -732,11 +732,11 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     );
   }
 
-  Widget _sectionCard(_Part part, int i) {
+  Widget _sectionCard(_Part part, int i, {bool footer = false}) {
     final gc = context.gc;
     final collapsed = _collapsed.contains(part);
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: EdgeInsets.only(bottom: footer || collapsed ? 16 : 6),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: gc.bg,
@@ -746,7 +746,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          if (!footer) Row(
             children: [
               _icon(collapsed ? Icons.chevron_right : Icons.expand_more, collapsed ? 'Expand section' : 'Collapse section',
                 () => setState(() => collapsed ? _collapsed.remove(part) : _collapsed.add(part))),
@@ -785,9 +785,7 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
               ),
             ],
           ),
-          if (!collapsed) ...[
-            const SizedBox(height: 12),
-            for (var j = 0; j < part.blocks.length; j++) _block(part, part.blocks[j], j),
+          if (footer) ...[
             if (part.blocks.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(8),
@@ -815,6 +813,17 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
     final unresolved = _moves.where((move) => !_compatible(move)).length;
     final total = _blocks.fold<int>(0, (n, block) => n + block.moves.fold<int>(
       0, (sum, move) => sum + (block.rounds ?? move.count)));
+    // Lazily build headers, blocks and footers; a large section no longer
+    // creates every exercise row during the initial layout or on each scroll.
+    final rows = <(int, int)>[
+      for (var i = 0; i < _parts.length; i++) ...[
+        (i, -1),
+        if (!_collapsed.contains(_parts[i])) ...[
+          for (var j = 0; j < _parts[i].blocks.length; j++) (i, j),
+          (i, -2),
+        ],
+      ],
+    ];
     return SafeArea(
       child: Column(
         children: [
@@ -845,14 +854,23 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
             ),
           ),
           Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 850),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 850),
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  itemCount: rows.length + 1,
+                  itemBuilder: (_, index) {
+                    if (index > 0) {
+                      final (i, j) = rows[index - 1];
+                      final part = _parts[i];
+                      if (j < 0) return _sectionCard(part, i, footer: j == -2);
+                      return Padding(padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: RepaintBoundary(child: _block(part, part.blocks[j], j)));
+                    }
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                       TextField(
                         controller: _name,
                         onChanged: (_) => _change(() {}),
@@ -913,9 +931,9 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                             ],
                           ),
                         ),
-                      for (var i = 0; i < _parts.length; i++) _sectionCard(_parts[i], i),
-                    ],
-                  ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),

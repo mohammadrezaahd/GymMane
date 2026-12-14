@@ -183,11 +183,13 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
           FilledButton.icon(onPressed: () => _pickRoutine(context), icon: const Icon(Icons.add, size: 19), label: Text(t.coahosCopy(CoahosCopy.logWorkout))),
         ]),
       ),
-      Expanded(child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-        child: Center(child: ConstrainedBox(
+      Expanded(child: Center(child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1050),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
+            itemCount: sessions.length + 1,
+            itemBuilder: (_, index) {
+              if (index == 0) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(t.coahosCopy(CoahosCopy.trainingJournal), style: TextStyle(fontSize: 11, letterSpacing: 1.6, fontWeight: FontWeight.w700, color: gc.accent)),
             const SizedBox(height: 8),
             Text(t.coahosCopy(CoahosCopy.yourTrainingInDetail), style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: gc.text)),
@@ -229,8 +231,9 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
                   FilledButton.icon(onPressed: () => _pickRoutine(context), icon: const Icon(Icons.add), label: Text(t.logTitle)),
                 ]),
               )),
-            for (final session in sessions) ...[
-              _Panel(child: InkWell(
+              ]);
+              final session = sessions[index - 1];
+              return Padding(padding: const EdgeInsets.only(bottom: 10), child: _Panel(child: InkWell(
                 borderRadius: BorderRadius.circular(14),
                 onTap: () => fit.openWorkout(session),
                 child: Padding(
@@ -267,12 +270,10 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
                     const Icon(Icons.chevron_right, size: 20),
                   ]),
                 ),
-              )),
-              const SizedBox(height: 10),
-            ],
-          ]),
-        )),
-      )),
+              )));
+            },
+          ),
+        ))),
     ]));
   }
 }

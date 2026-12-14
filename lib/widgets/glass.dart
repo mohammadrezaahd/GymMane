@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
 
 import '../app/desktop.dart';
 import '../theme/app_colors.dart';
@@ -274,6 +275,11 @@ class _EdgeBlurState extends State<EdgeBlur> {
   static Future<ui.FragmentProgram>? _loading;
   static ui.FragmentProgram? _program;
 
+  // A live multi-pass edge blur continuously re-samples the scrolling screen.
+  // Android uses the existing gradient in balanced/lite mode; Max retains blur.
+  bool get _useLiveBlur => blurEffects &&
+      (kIsWeb || defaultTargetPlatform != TargetPlatform.android || fineEffects);
+
   final _shaders = <ui.FragmentShader>[];
   List<ui.ImageFilter>? _filters;
   Object? _filtersFor;
@@ -339,7 +345,7 @@ class _EdgeBlurState extends State<EdgeBlur> {
         height: widget.height,
         child: Stack(
           children: [
-            if (!blurEffects)
+            if (!_useLiveBlur)
               const SizedBox.shrink()
             else if (program != null)
               for (final f in _layers(program, edgeBlurRaster.value ?? MediaQuery.devicePixelRatioOf(context)))

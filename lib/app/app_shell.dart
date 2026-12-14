@@ -838,7 +838,7 @@ class _CollapsedBar extends StatelessWidget {
                       child: Transform.scale(
                         scale: 1.22 - 0.22 * p,
                         child: ImageFiltered(
-                          enabled: soft > 0.3,
+                          enabled: blurEffects && fineEffects && soft > 0.3,
                           imageFilter: ui.ImageFilter.blur(sigmaX: soft, sigmaY: soft),
                           child: Text(
                             titleCase(title!),
