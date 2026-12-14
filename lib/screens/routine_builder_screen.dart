@@ -9,6 +9,7 @@ import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import 'exercises_screen.dart';
 import 'routine_log_screen.dart';
+import 'routine_progress_screen.dart';
 
 /// Web-first editor. Sections are visual; the ordered slots and explicit
 /// rounds are saved to the same Routine model used by the workout player.
@@ -888,6 +889,8 @@ class _RoutineBuilderScreenState extends State<RoutineBuilderScreen> {
                           icon: const Icon(Icons.event_note_outlined, size: 18),
                           label: Text(t.coahosCopy(CoahosCopy.logWorkout)),
                         ),
+                        TextButton.icon(onPressed: !_dirty && count > 0 ? () => showRoutineProgress(context, _source) : null,
+                          icon: const Icon(Icons.show_chart, size: 18), label: const Text('Routine progress')),
                         TextButton.icon(onPressed: !_dirty ? () => fit.pushRoute('workout-logs') : null,
                           icon: const Icon(Icons.history, size: 18), label: Text(t.coahosCopy(CoahosCopy.workoutLogs))),
                       ]),

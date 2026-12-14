@@ -38,6 +38,7 @@ import 'share_sheet.dart';
 import 'sticker_screen.dart';
 import 'start_sheet.dart';
 import 'trend_screen.dart';
+import 'routine_progress_screen.dart';
 import '../widgets/muscle_goals_sheet.dart';
 
 class ProgressScreen extends StatelessWidget {
@@ -63,6 +64,7 @@ class ProgressScreen extends StatelessWidget {
       ],
     );
     final cards = <Widget>[
+      OutlinedButton.icon(onPressed: () => pickRoutineProgress(context), icon: const Icon(Icons.show_chart), label: const Text('Routine progress')),
       if (fit.sessions.isEmpty) _setupCard(context, gc),
       _heroRow(context, gc, change, bw),
       _consistency(context, gc),
@@ -107,7 +109,9 @@ class ProgressScreen extends StatelessWidget {
                 _headerActions(context, gc),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(onPressed: () => pickRoutineProgress(context), icon: const Icon(Icons.show_chart), label: const Text('Routine progress')),
+            const SizedBox(height: 12),
             if (fit.sessions.isEmpty) ...[
               _setupCard(context, gc),
               const SizedBox(height: 12),

@@ -21,6 +21,7 @@ import '../widgets/svg_icon.dart';
 import '../widgets/ui_kit.dart';
 import 'circuit_screen.dart';
 import 'plan_import_sheet.dart';
+import 'routine_progress_screen.dart';
 
 class RoutinesScreen extends StatelessWidget {
   const RoutinesScreen({super.key});
@@ -1376,6 +1377,10 @@ void showRoutineMenu(BuildContext context, Routine r) {
                 Navigator.pop(sheet);
                 fit.startRoutine(r);
               }),
+            OptionItem('Routine progress', icon: PhosphorIconsRegular.chartBar, onTap: () {
+              Navigator.pop(sheet);
+              showRoutineProgress(context, r);
+            }),
             OptionItem(t.shareRoutine, icon: PhosphorIconsRegular.shareNetwork, onTap: () {
               Navigator.pop(sheet);
               sharePlan([r]);

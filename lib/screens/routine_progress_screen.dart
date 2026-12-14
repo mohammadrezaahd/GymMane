@@ -1,0 +1,168 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import '../models/workout.dart';
+import '../services/routine_progress.dart';
+import '../state/fit_state.dart';
+
+Future<void> showRoutineProgress(BuildContext context, Routine routine) async {
+  final points = routineProgress(routine.id, fit.sessions);
+  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+    RoutineProgressScreen(name: fit.routineTitle(routine), points: points)));
+}
+
+Future<void> pickRoutineProgress(BuildContext context) async {
+  final routines = fit.routines.where((r) => r.exerciseIds.isNotEmpty).toList();
+  if (routines.isEmpty) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Create a routine first.')));
+    return;
+  }
+  final selected = await showDialog<Routine>(context: context, builder: (dialog) =>
+    SimpleDialog(title: const Text('Routine progress'), children: [
+      for (final r in routines) SimpleDialogOption(onPressed: () => Navigator.pop(dialog, r),
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(fit.routineTitle(r)))),
+    ]));
+  if (selected != null && context.mounted) await showRoutineProgress(context, selected);
+}
+
+String _n(num value) => value == value.round() ? value.round().toString() : value.toStringAsFixed(1);
+String _date(BuildContext context, DateTime date) => MaterialLocalizations.of(context).formatShortDate(date);
+
+class RoutineProgressScreen extends StatefulWidget {
+  const RoutineProgressScreen({super.key, required this.name, required this.points});
+  final String name;
+  final List<RoutineProgressPoint> points;
+  @override
+  State<RoutineProgressScreen> createState() => _RoutineProgressScreenState();
+}
+
+class _RoutineProgressScreenState extends State<RoutineProgressScreen> {
+  int _range = 0;
+  String? _exercise;
+  int _metric = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final all = widget.points;
+    final now = DateTime.now();
+    final points = _range == 0 ? all : all.where((p) => !p.session.day.isBefore(now.subtract(Duration(days: _range)))).toList();
+    final ids = <String, String>{for (final p in all) for (final e in p.exercises.entries) e.key: e.value.name};
+    final exercise = _exercise != null && ids.containsKey(_exercise) ? _exercise : ids.keys.firstOrNull;
+    final exercisePoints = [for (final p in points) if (p.exercises[exercise] case final e?) (p.date, e)];
+    final series = [
+      ('Highest load', 'kg', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.topLoad)]),
+      ('Total reps', 'reps', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.reps.toDouble())]),
+      ('External load volume', 'kg', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.volumeKg)]),
+      ('Recorded hold / movement time', 'sec', <(DateTime, double)>[for (final (d, e) in exercisePoints) (d, e.seconds.toDouble())]),
+    ];
+    final children = <Widget>[
+      Text(widget.name, style: Theme.of(context).textTheme.headlineMedium),
+      const SizedBox(height: 6),
+      const Text('Compare actual recorded workouts. Changing your future targets does not rewrite these charts.'),
+      const SizedBox(height: 12),
+      Wrap(spacing: 8, children: [for (final (n, label) in [(0, 'All time'), (30, '30 days'), (90, '90 days')])
+        ChoiceChip(label: Text(label), selected: _range == n, onSelected: (_) => setState(() => _range = n))]),
+      const SizedBox(height: 12),
+      if (points.isEmpty)
+        const Card(child: Padding(padding: EdgeInsets.all(24), child: Text('No workouts recorded for this routine in the selected period.')))
+      else ...[
+        Text('${points.length} workouts · ${points.fold<int>(0, (n, p) => n + p.sets)} working sets',
+          style: Theme.of(context).textTheme.titleMedium),
+        _TrendCard(title: 'External load volume', unit: 'kg', points: [for (final p in points) (p.date, p.volumeKg)]),
+        _TrendCard(title: 'Working sets', unit: 'sets', points: [for (final p in points) (p.date, p.sets.toDouble())]),
+        _TrendCard(title: 'Planned targets completed', unit: '%', points: [for (final p in points) if (p.completion case final c?) (p.date, c)]),
+        _TrendCard(title: 'Session duration', unit: 'min', points: [for (final p in points) if (p.minutes > 0) (p.date, p.minutes)]),
+        const SizedBox(height: 12),
+        Text('Exercise progress', style: Theme.of(context).textTheme.titleLarge),
+        const Text('All occurrences of the selected exercise in this routine.'),
+        const SizedBox(height: 8),
+        if (exercise != null) ...[
+          DropdownButtonFormField<String>(initialValue: exercise, isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Exercise', border: OutlineInputBorder()),
+            items: [for (final e in ids.entries) DropdownMenuItem(value: e.key,
+              child: Text(e.value, overflow: TextOverflow.ellipsis))],
+            onChanged: (id) => setState(() => _exercise = id)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 6, children: [for (final (i, label) in ['Load', 'Reps', 'Volume', 'Time'].indexed)
+            ChoiceChip(label: Text(label), selected: _metric == i, onSelected: (_) => setState(() => _metric = i))]),
+          _TrendCard(title: series[_metric].$1, unit: series[_metric].$2, points: series[_metric].$3),
+        ],
+        const SizedBox(height: 8),
+        const Text('Volume counts recorded external load only; bodyweight, assistance and changes in exercise mix can affect comparisons. Duration and volume alone do not measure strength gains.'),
+        const SizedBox(height: 12),
+        Text('Recent workouts', style: Theme.of(context).textTheme.titleLarge),
+        for (final p in points.reversed.take(12))
+          ListTile(title: Text(_date(context, p.session.day)), subtitle: Text('${p.sets} sets · ${_n(p.volumeKg)} kg · ${_n(p.minutes)} min'),
+            trailing: const Icon(Icons.chevron_right), onTap: () { Navigator.pop(context); fit.openWorkout(p.session); }),
+      ],
+    ];
+    return Scaffold(appBar: AppBar(title: const Text('Routine progress')),
+      body: SafeArea(child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760),
+        child: ListView.builder(padding: const EdgeInsets.all(16), itemCount: children.length,
+          itemBuilder: (_, i) => children[i])))));
+  }
+}
+
+class _TrendCard extends StatelessWidget {
+  const _TrendCard({required this.title, required this.unit, required this.points});
+  final String title, unit;
+  final List<(DateTime, double)> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.primary;
+    final latest = points.lastOrNull?.$2;
+    final previous = points.length < 2 ? null : points[points.length - 2].$2;
+    final delta = previous == null ? null : latest! - previous;
+    final pct = previous == null ? null : progressChange(previous, latest!);
+    return Card(margin: const EdgeInsets.only(top: 12), child: Padding(
+      padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(title, style: theme.textTheme.titleMedium),
+        if (latest == null) const Text('No recorded values for this metric.')
+        else ...[
+          Text('${_n(latest)} $unit', style: theme.textTheme.headlineSmall),
+          if (delta != null) Text('${delta > 0 ? '+' : ''}${_n(delta)} $unit${pct == null ? '' : ' (${pct > 0 ? '+' : ''}${_n(pct)}%)'} vs previous workout'),
+          if (points.length == 1) const Text('Record another comparable workout to see a trend.'),
+          const SizedBox(height: 10),
+          Semantics(label: '$title, ${points.length} workouts, latest ${_n(latest)} $unit',
+            child: RepaintBoundary(child: SizedBox(height: 125,
+              child: CustomPaint(painter: _TrendPainter(points, color, theme.dividerColor))))),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text(_date(context, points.first.$1), style: theme.textTheme.bodySmall),
+            Text(_date(context, points.last.$1), style: theme.textTheme.bodySmall),
+          ]),
+        ],
+      ])));
+  }
+}
+
+class _TrendPainter extends CustomPainter {
+  const _TrendPainter(this.points, this.color, this.grid);
+  final List<(DateTime, double)> points;
+  final Color color, grid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.isEmpty) return;
+    final max = math.max(1.0, points.map((p) => p.$2).reduce(math.max));
+    final left = 5.0, right = math.max(6.0, size.width - 5);
+    final top = 7.0, bottom = math.max(8.0, size.height - 7);
+    final start = points.first.$1.millisecondsSinceEpoch;
+    final span = math.max(1, points.last.$1.millisecondsSinceEpoch - start);
+    final line = Paint()..color = grid..strokeWidth = 1;
+    for (var i = 0; i <= 4; i++) {
+      final y = top + (bottom - top) * i / 4;
+      canvas.drawLine(Offset(left, y), Offset(right, y), line);
+    }
+    final offsets = [for (final p in points)
+      Offset(points.length == 1 ? (left + right) / 2 : left + (right-left) * (p.$1.millisecondsSinceEpoch - start) / span,
+        bottom - (bottom-top) * (p.$2 / max).clamp(0, 1))];
+    final paint = Paint()..color = color..strokeWidth = 2.5..style = PaintingStyle.stroke..strokeJoin = StrokeJoin.round;
+    final path = Path()..moveTo(offsets.first.dx, offsets.first.dy);
+    for (final p in offsets.skip(1)) { path.lineTo(p.dx, p.dy); }
+    canvas.drawPath(path, paint);
+    for (final p in offsets) { canvas.drawCircle(p, 3, Paint()..color = color); }
+  }
+  @override
+  bool shouldRepaint(covariant _TrendPainter old) => old.points != points || old.color != color || old.grid != grid;
+}
