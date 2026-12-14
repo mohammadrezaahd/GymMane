@@ -12,6 +12,19 @@ class Store {
 
   static const _key = 'gymmane_v1';
   SharedPreferences? _prefs;
+  // Set only by the optional Android cloud runtime, never by web or Wear.
+  VoidCallback? onLocalSaved;
+
+  Future<bool> confirmNativeSnapshot(Map<String, dynamic> state) async {
+    if (kIsWeb || _prefs == null) return false;
+    try {
+      final ok = await _prefs!.setString(_key, encode(state));
+      if (ok) onLocalSaved?.call();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<void> init() async {
     final person = ServerLink.person;
@@ -57,7 +70,8 @@ class Store {
         link.push(text);
         return;
       }
-      await _prefs?.setString(_key, text);
+      final saved = await _prefs?.setString(_key, text);
+      if (saved == true) onLocalSaved?.call();
     } catch (e) {
       debugPrint('Store.save failed: $e');
     }

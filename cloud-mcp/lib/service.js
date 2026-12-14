@@ -1,5 +1,11 @@
 import { Fault, conflict, MAX_STATE, plain, change } from './storage.js';
 import { READ, WRITE, htmlEscape } from './auth.js';
+// Android sync only transfers training data. Preserve unrelated cloud fields
+// including media references, nutrition and other web-only state.
+const TRAINING_KEYS=new Set(["routines","sessions","custom","savedPlans","customGear","bodyweight","weeklyPlan","planExtras","planId","multiPlan","rotation","rotationIds","rotationNext","rotationRest","planMoves","groupNames","collapsedGroups","units","lengthUnits","rest","miniRest","changeRest","sideRest","repsOnly","repsOnlyOff","eachSide","eachSideOff","keepCounting","pairOn","assisted","assistedOff","bodyOn","bodyOff","bodyShare","exRest","exUnits","exDist","barKg","stacks","plateBar","exMode","exSecondary","progress","holdStep","progressRules","warmup","rpe","effort","stepKg","stepLb","autoProgress","autoAdvance","autoHold","countdown","deload","deloadFrom","weekStart"]);
+const TRAINING_LISTS=['routines','sessions','custom','savedPlans','customGear','bodyweight'];
+const TRAINING_MAPS=['weeklyPlan','planExtras'];
+const activeWorkout=s=>s.live!=null||s.activeRoutine!=null;
 const PROTOCOLS=['2025-11-25','2025-06-18','2025-03-26'];
 const EMPTY=()=>({onboarded:true,units:'kg',custom:[],routines:[],sessions:[],savedPlans:[],weeklyPlan:{},planExtras:{},multiPlan:false,bodyweight:[]});
 const pathFor=id=>'users/'+id+'/state.json';
@@ -100,7 +106,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
     if(msg.params!==undefined&&!plain(msg.params))return json(res,rpcError(id,-32602,'Invalid params.'));
     const p=msg.params??{};
     if(msg.method==='initialize')return json(res,rpc(id,{protocolVersion:PROTOCOLS.includes(p.protocolVersion)?p.protocolVersion:PROTOCOLS[0],
-      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.2.1'},
+      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.2.2'},
       instructions:'Use only the authorized account. Search exercises before creating. Read the current revision before writes and re-read on conflicts. Loads are in kg. Record only actual completed sets, never invent historical dates, times or weights. A write updates the same private state used by the signed-in coahOS Web app; Android backup transfer remains manual until native sync is enabled.'}));
     if(msg.method==='ping')return json(res,rpc(id,{}));
     if(msg.method==='tools/list')return json(res,rpc(id,{tools}));
@@ -218,7 +224,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
         requireMethod(req,res,'GET');
         const native=await engine(null,['tools']);await store.read('limits/signup.json');
         if(!Array.isArray(native)||native.length!==tools.length)throw Error('Native health check failed');
-        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.2.1'});
+        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.2.2'});
       }
       if(route==='resource'||route==='metadata'){
         requireMethod(req,res,'GET');return json(res,route==='resource'?auth.protectedMetadata():auth.authorizationMetadata());
@@ -294,6 +300,24 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
         requireMethod(req,res,'POST');
         const input=await body(req);
         if(input.expected_revision!==data.revision)throw conflict();
+        if(input.mode==='training_sync'){
+          // Native Android credentials only. Existing full-backup import stays
+          // explicit and unchanged. Never overwrite an active web workout.
+          if(typeof req.headers.authorization!=='string'||!req.headers.authorization.startsWith('Account '))bad('Account key required for Android sync.',401,'unauthorized');
+          if(activeWorkout(data.state))bad('Finish or discard the active cloud workout first.',409,'active_workout');
+          const training=input.training;
+          if(!plain(training)||Object.keys(training).some(k=>!TRAINING_KEYS.has(k))||
+             TRAINING_LISTS.some(k=>!Array.isArray(training[k]))||
+             TRAINING_MAPS.some(k=>!plain(training[k])))bad('Invalid training sync payload.');
+          const nextState={...data.state};
+          for(const k of TRAINING_KEYS)delete nextState[k];
+          Object.assign(nextState,training);
+          const validation=await engine({op:'validate-web',state:nextState});
+          if(!validation.ok)bad(validation.error??'Invalid native training state.');
+          const next=await save(account.id,previous,data.revision+1,nextState,'android');
+          return json(res,{ok:true,revision:next.revision});
+        }
+        if(input.mode!==undefined)bad('Unknown import mode.');
         if(previous && input.replace!==true)bad('Export the current cloud backup and explicitly confirm replacement.',409,'conflict');
         if(!plain(input.state)||Buffer.byteLength(JSON.stringify(input.state))>MAX_STATE)bad('Select a native JSON backup under 3 MB.',413);
         const validation=await engine({op:'validate',state:input.state});

@@ -954,7 +954,8 @@ class FitState extends FitCore
       Map<String, String>? restoredShots,
       Map<String, String>? restoredMoments,
       Map<String, String>? restoredFoods,
-      Map<String, String>? restoredPasses}) {
+      Map<String, String>? restoredPasses,
+      bool quiet = false}) {
     final before = jsonDecode(jsonEncode(Store.finite(toJson()))) as Map<String, dynamic>;
     try {
       applyBackup(backup,
@@ -966,7 +967,7 @@ class FitState extends FitCore
           restoredPasses: restoredPasses);
       return true;
     } catch (e) {
-      debugPrint('applyBackup failed: $e');
+      if (!quiet) debugPrint('applyBackup failed: $e');
       applyBackup(before);
       return false;
     }

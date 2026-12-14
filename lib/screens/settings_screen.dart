@@ -18,6 +18,8 @@ import '../l10n/l10n.dart';
 import '../l10n/coahos_copy.dart';
 import '../config/coahos.dart';
 import '../services/github_updates.dart';
+import '../services/cloud/phone_cloud.dart';
+import '../widgets/cloud_account_panel.dart';
 import '../widgets/update_check.dart';
 import '../models/profile.dart';
 import '../services/route_import.dart';
@@ -148,6 +150,8 @@ class SettingsScreen extends StatelessWidget {
 
   List<Widget> _sectionBody(BuildContext context, GymColors gc, String id) {
     switch (id) {
+      case 'cloud':
+        return PhoneCloud.available ? [const CloudAccountPanel()] : [];
       case 'general':
         return [
           if (githubUpdatesAvailable) ...[
@@ -954,6 +958,7 @@ class SettingsScreen extends StatelessWidget {
       );
 
   static String _sectionTitle(String id) => switch (id) {
+        'cloud' => cloudSectionTitle,
         'general' => t.sectionGeneral,
         'training' => t.sectionTraining,
         'alerts' => t.sectionAlerts,
@@ -1048,6 +1053,12 @@ class SettingsScreen extends StatelessWidget {
         (t.recoveryTitle, PhosphorIconsRegular.thermometerSimple),
         (t.routesBeta, PhosphorIconsRegular.path),
       ]),
+      if (PhoneCloud.available)
+        _Category('cloud', Icons.cloud_outlined, cloudSectionTitle, [
+          (cloudCopy('Cloud account', 'حساب ابری'), Icons.account_circle_outlined),
+          (cloudCopy('Cloud sync', 'همگام‌سازی ابری'), Icons.sync),
+          ('ChatGPT', Icons.auto_awesome_outlined),
+        ]),
       _Category('data', PhosphorIconsRegular.database, _sectionTitle('data'), [
         (t.exportCsv, PhosphorIconsRegular.fileCsv),
         (t.reportTitle, PhosphorIconsRegular.fileText),
@@ -2919,7 +2930,7 @@ class _SettingsHomeState extends State<_SettingsHome> {
                             for (final (g, label) in [
                               (const {'general', 'training', 'alerts'}, t.settingsGroupApp),
                               (const {'home', 'widgets', 'beta'}, t.settingsGroupHome),
-                              (const {'data', 'support', 'about'}, t.settingsGroupData),
+                              (const {'cloud', 'data', 'support', 'about'}, t.settingsGroupData),
                             ]) ...[
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(4, 6, 0, 10),
