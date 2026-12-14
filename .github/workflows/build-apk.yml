@@ -14,6 +14,11 @@ on:
         required: false
         type: boolean
         default: false
+      publish:
+        description: 'Publish the verified signed APK as a public latest GitHub Release (owner approval)'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -237,3 +242,35 @@ jobs:
             --target "$GITHUB_SHA" --draft --title "coahOS ${version%+*}" \
             --notes "Signed installation candidate. Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA . Based on GymMane by InlitX (GPL-3.0). Publish only after device acceptance and upgrade/backup verification. Google Play enrollment is a separate step." \
             signed/*.apk signed/SHA256SUMS signed/signature.txt signed/apk-badging.txt signed/release-manifest.json
+
+      - name: Publish explicitly approved signed release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(cat signed/version.txt)"
+          name="${version%+*}"
+          code="${version##*+}"
+          filename="coahOS-$name-$code.apk"
+          test "$RELEASE_TAG" = "coahos-v$name"
+          # Validate the staged assets before making the release public.
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,targetCommitish,assets |
+            jq -e --arg tag "$RELEASE_TAG" --arg commit "$GITHUB_SHA" --arg apk "$filename" '
+              .isDraft == true and .tagName == $tag and .targetCommitish == $commit
+              and ([.assets[].name] | sort) == ([$apk,"SHA256SUMS","signature.txt","apk-badging.txt","release-manifest.json"] | sort)
+              and all(.assets[]; .size > 0)
+            '
+          verify="$(mktemp -d)"
+          trap 'rm -rf "$verify"' EXIT
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$verify"
+          (cd "$verify" && sha256sum -c SHA256SUMS)
+          for asset in "$filename" SHA256SUMS signature.txt apk-badging.txt release-manifest.json; do
+            cmp "signed/$asset" "$verify/$asset"
+          done
+          gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest \
+            --notes "Owner-approved release. Automated tests, package identity, pinned APK signature and uploaded asset checks passed. Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA . Based on GymMane by InlitX (GPL-3.0). Physical device acceptance is not established by this workflow. Google Play enrollment is separate."
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,url,tagName |
+            jq -e --arg tag "$RELEASE_TAG" '.isDraft == false and .tagName == $tag'
