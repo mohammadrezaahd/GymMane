@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Fault, change, plain } from './storage.js';
+import { createPasswordAuth } from './password-auth.js';
 export const READ='training:read', WRITE='training:write';
 const ALL=[READ,WRITE];
 const CHATGPT_CLIENT='https://chatgpt.com/oauth/client.json';
@@ -64,6 +65,10 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100,w
   async function accountFromRequest(req){
     const h=req.headers.authorization;
     if(typeof h==='string'&&h.startsWith('Account '))return accountFromKey(h.slice(8));
+    if(web&&typeof h==='string'&&h.startsWith('Device ')){
+      const a=await passwords.deviceAccount(h.slice(7));if(a)return a;
+      bad('Your device session expired. Sign in again.','unauthorized',401);
+    }
     if(web&&h===undefined){const a=await browserAccount(req);if(a)return a;}
     bad('Sign in to your account.','unauthorized',401);
   }
@@ -82,8 +87,11 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100,w
     return s&&s.origin===origin&&s.exp>clock()&&same(s.digest,hash(p.raw))?a:null;
   }
   async function startBrowserSession(accountKey){
+    return startBrowserSessionForAccount(await accountFromKey(accountKey));
+  }
+  async function startBrowserSessionForAccount(a){
     if(!web)bad('Web login unavailable.', 'invalid_request',404);
-    const a=await accountFromKey(accountKey),session=randomBytes(16).toString('hex');
+    const session=randomBytes(16).toString('hex');
     const raw='ws_'+a.id+'.'+session+'.'+random(),exp=clock()+30*86400000;
     await change(store,accountPath(a.id),old=>{
       if(!old||old.disabled)bad('Account unavailable.','unauthorized',401);
@@ -125,6 +133,7 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100,w
     await store.write(accountPath(id),{id,label:label.trim(),createdAt:now,grants:{},issuedDay:today,issuedCount:0},null);
     return {account_key:raw,account_id:id,label:label.trim()};
   }
+  const passwords=createPasswordAuth({store,origin,clock,maxAccounts,getAccount,accountFromKey,createAccount,web});
   function protectedMetadata(){return {resource,authorization_servers:[origin],scopes_supported:ALL,bearer_methods_supported:['header']};}
   function authorizationMetadata(){return {issuer:origin,authorization_endpoint:origin+'/oauth/authorize',token_endpoint:origin+'/oauth/token',revocation_endpoint:origin+'/oauth/revoke',response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256'],scopes_supported:ALL,token_endpoint_auth_methods_supported:['none'],revocation_endpoint_auth_methods_supported:['none'],authorization_response_iss_parameter_supported:true,client_id_metadata_document_supported:true};}
   let clientVerifiedUntil=0;
@@ -174,7 +183,7 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100,w
       return redirect(tx,{error:'access_denied'});
     }
     if(form.decision!=='allow')bad();
-    const a=tx.browserAccount?await browserAccount(req):await accountFromKey(form.account_key);
+    const a=tx.browserAccount?await browserAccount(req):form.account_key?await accountFromKey(form.account_key):await passwords.passwordAccount(form.username,form.password);
     if(!a||(tx.browserAccount&&a.id!==tx.browserAccount))bad('The signed-in account changed. Start the connection again.','access_denied',401);
     const today=day(clock());
     await change(store,accountPath(a.id),old=>{
@@ -272,7 +281,8 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100,w
       // Preserve only a tombstone; remove display name and all grants.
       return {id,disabled:true,grants:{},deletedAt:clock()};
     });
+    await passwords.forgetPassword(id);
     return id;
   }
-  return {createAccount,disableAccount,accountFromKey,accountFromRequest,browserAccount,startBrowserSession,endBrowserSession,protectedMetadata,authorizationMetadata,begin,consent,exchange,principal,revoke,revokeAll,authChallenge};
+  return {...passwords,createAccount,disableAccount,accountFromKey,accountFromRequest,browserAccount,startBrowserSession,startBrowserSessionForAccount,endBrowserSession,protectedMetadata,authorizationMetadata,begin,consent,exchange,principal,revoke,revokeAll,authChallenge};
 }
