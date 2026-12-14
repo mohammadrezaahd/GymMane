@@ -5,6 +5,7 @@ import 'package:gymmane/services/cloud/cloud_training.dart';
 
 const id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const key = 'ck_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const deviceToken = 'ds_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccc';
 
 CloudJson state([String name = 'Phone routine']) => {
   'routines': [{'id': 'r1', 'n': name, 'ex': ['EIeI8Vf']}],
@@ -30,6 +31,8 @@ class FakeApi implements CloudApi {
   CloudJson remote = state('Cloud routine')..['nutrition'] = {'keep': true};
   int rev = 1, writes = 0, grants = 1;
   bool offline = false, rejectWrite = false;
+  int logouts = 0;
+  String? registeredLegacyKey;
   String identity = id;
 
   void check() {
@@ -38,6 +41,15 @@ class FakeApi implements CloudApi {
 
   @override
   Future<String> create(String label) async { check(); return key; }
+
+  @override
+  Future<String> registerPassword(String username, String password, {String? label, String? legacyKey}) async {
+    check(); registeredLegacyKey = legacyKey; return deviceToken;
+  }
+  @override
+  Future<String> loginPassword(String username, String password) async { check(); return deviceToken; }
+  @override
+  Future<void> logoutDevice(String token) async { check(); logouts++; }
 
   @override
   Future<CloudAccount> status(String key) async {
@@ -99,6 +111,47 @@ class Fixture {
 }
 
 void main() {
+  test('password sign-in stores only device credential and revokes it on logout', () async {
+    final f = Fixture();
+    await f.cloud.initialize();
+    await f.cloud.signInWithPassword('synthetic-user', 'synthetic-password');
+    expect(f.cloud.connected, true);
+    expect(f.cloud.legacyAccount, false);
+    expect(f.vault.saved!['key'], deviceToken);
+    expect(f.vault.saved.toString().contains('synthetic-password'), false);
+    final restarted = f.make();
+    await restarted.initialize();
+    expect(restarted.connected, true);
+    await restarted.disconnect();
+    expect(f.api.logouts, 1);
+    expect(f.vault.saved, isNull);
+  });
+
+  test('legacy upgrade keeps the same identity and sync baseline', () async {
+    final f = Fixture();
+    await f.enable();
+    final baseline = f.vault.saved!['baseline'];
+    await f.cloud.registerWithPassword('legacy-upgrade', 'synthetic-password');
+    expect(f.api.registeredLegacyKey, key);
+    expect(f.cloud.connected, true);
+    expect(f.cloud.legacyAccount, false);
+    expect(f.vault.saved!['key'], deviceToken);
+    expect(f.vault.saved!['baseline'], baseline);
+    expect(f.cloud.enabled, true);
+    expect(f.api.writes, 1);
+  });
+
+  test('migration to a different account fails without changing saved identity', () async {
+    final f = Fixture();
+    await f.enable();
+    f.api.identity = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+    await f.cloud.signInWithPassword('different-user', 'synthetic-password');
+    expect(f.cloud.error, isNotNull);
+    expect(f.vault.saved!['key'], key);
+    expect(f.vault.saved!['id'], id);
+    expect(f.api.logouts, 1);
+  });
+
   test('training projection excludes private device fields and keeps stable ordering', () {
     final local = state()..['nutrition'] = {'secret': true}..['photos'] = ['local'];
     final projected = trainingProjection(local);

@@ -18,7 +18,7 @@ class CloudBinding {
   };
   factory CloudBinding.fromJson(CloudJson value) {
     final key = value['key'], id = value['id'], label = value['label'];
-    if (value['version'] != 1 || key is! String || !RegExp(r'^ck_[A-Za-z0-9_-]{43}$').hasMatch(key) ||
+    if (value['version'] != 1 || key is! String || !validCloudCredential(key) ||
         id is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(id) || label is! String) {
       throw const CloudFailure('Stored account is unavailable. Sign in again.');
     }
@@ -66,6 +66,8 @@ class CloudSyncController extends ChangeNotifier {
   bool get enabled => _binding?.baseline != null;
   bool get autoAllowed => initialized && enabled && review == null && !authFailed && !busy;
   String? get label => _binding?.label;
+  String? get username => account?.username;
+  bool get legacyAccount => _binding != null && legacyCloudKey(_binding!.key);
   int? get revision => account?.revision ?? _binding?.baseline?.revision;
   int? get grants => account?.grants;
 
@@ -103,22 +105,53 @@ class CloudSyncController extends ChangeNotifier {
     }
   }
 
-  Future<void> _bind(String key) async {
-    if (connected) throw const CloudFailure('Sign out before connecting another account.');
-    if (!RegExp(r'^ck_[A-Za-z0-9_-]{43}$').hasMatch(key)) {
-      throw const CloudFailure('Enter a valid coahOS account key.');
+  Future<void> _bind(String key, {CloudBinding? previous}) async {
+    if (connected && !identical(previous, _binding)) {
+      throw const CloudFailure('Sign out before connecting another account.');
     }
-    final result = await api.status(key);
-    final binding = CloudBinding(key, result.id, result.label, null);
-    await vault.write(binding.toJson());
-    _binding = binding;
-    account = result;
-    review = null;
-    authFailed = false;
-    message = 'Account connected. Review and enable training sync.';
+    if (!validCloudCredential(key)) throw const CloudFailure('Invalid coahOS account credential.');
+    try {
+      final result = await api.status(key);
+      if (previous != null && result.id != previous.id) {
+        throw const CloudFailure('Use the same account, or sign out before switching accounts.');
+      }
+      final binding = CloudBinding(key, result.id, result.label, previous?.baseline);
+      await vault.write(binding.toJson());
+      _binding = binding;
+      account = result;
+      review = null;
+      authFailed = false;
+      message = enabled ? 'Signed in. Training sync settings retained.' : 'Account connected. Review and enable training sync.';
+    } catch (_) {
+      if (deviceCloudToken(key)) {
+        // Best effort: avoid keeping a session that was not saved on device.
+        try { await api.logoutDevice(key); } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   Future<void> signIn(String key) => _run(() => _bind(key.trim()));
+
+  Future<void> signInWithPassword(String username, String password) => _run(() async {
+    final previous = _binding;
+    if (previous != null && !legacyAccount && !authFailed) {
+      throw const CloudFailure('Sign out before connecting another account.');
+    }
+    final token = await api.loginPassword(username.trim(), password);
+    await _bind(token, previous: previous);
+    if (previous != null && deviceCloudToken(previous.key)) {
+      try { await api.logoutDevice(previous.key); } catch (_) {}
+    }
+  });
+
+  Future<void> registerWithPassword(String username, String password, {String? label}) => _run(() async {
+    final previous = _binding;
+    if (previous != null && !legacyAccount) throw const CloudFailure('Sign out before creating another account.');
+    final token = await api.registerPassword(username.trim(), password, label: label?.trim(), legacyKey: previous?.key);
+    // Upgrade the same account in place; keep the existing sync baseline.
+    await _bind(token, previous: previous);
+  });
 
   /// Return the generated key even if secure storage fails after creation,
   /// so a successful server account creation cannot silently lock out its owner.
@@ -135,6 +168,12 @@ class CloudSyncController extends ChangeNotifier {
   }
 
   Future<void> disconnect() => _run(() async {
+    final previous = _binding;
+    String? warning;
+    if (previous != null && deviceCloudToken(previous.key)) {
+      try { await api.logoutDevice(previous.key); }
+      catch (_) { warning = 'Signed out locally. The server session could not be revoked; it expires automatically.'; }
+    }
     await vault.clear();
     _binding = null;
     account = null;
@@ -142,6 +181,7 @@ class CloudSyncController extends ChangeNotifier {
     authFailed = false;
     lastSync = null;
     message = 'Signed out on this phone. Local data and ChatGPT grants were retained.';
+    error = warning;
   });
 
   Future<void> pauseSync() => _run(() async {
