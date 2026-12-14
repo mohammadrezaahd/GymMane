@@ -30,6 +30,11 @@ for (const block of blocks) {
   const row = {id,n:field(block,'name'),p:field(block,'primary'),e:field(block,'equipment'),d:field(block,'difficulty')};
   if (!rows.has(id)) rows.set(id,row);
 }
+const modes = source.match(/const Map<String, String> kExerciseModes = \{([\s\S]*?)\n\};/);
+if (!modes) throw new Error('Missing exercise mode map');
+for (const m of modes[1].matchAll(/^\s*'([^']+)':\s*'(cardio|time)',\s*$/gm)) {
+  if (rows.has(m[1])) rows.get(m[1]).k = m[2];
+}
 const json = JSON.stringify([...rows.values()]);
 if (json.includes("'''")) throw new Error('Cannot safely embed catalog');
 const hash = createHash('sha256').update(source).digest('hex');

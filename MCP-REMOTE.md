@@ -15,7 +15,9 @@ Android's offline workflows are unchanged.
 - Programs: list/get/create/update saved weekly plans and activate a plan.
   Activation preserves the previous schedule; it does not switch off rotation.
 - Workouts: list/get, create historical manual logs from actual completed
-  sets, edit existing manual logs without changing their timestamp.
+  sets, edit existing manual logs without changing their timestamp. Expand
+  a routine into ordered set targets, then create/edit date-only structured
+  historical logs with confirmed actuals and preserved original target snapshots.
 - Reports: overview, exercise history, recorded external-load volume, working
   sets by muscle, heaviest recorded set, and bodyweight history.
 
@@ -27,10 +29,7 @@ immediately. A planned set is not proof of a completed set.
 The existing app format has no cross-device per-record revision/tombstone
 protocol. The existing ZIP sync still resolves independently edited records
 using the current merge policy. No remote delete is exposed in this preview
-because a stale offline backup can resurrect a deleted record. Structured
-routine logs and route logs cannot be edited remotely yet; their additional
-snapshots and timings must be preserved. Historical workout end timestamps use
-the actual local wall-clock timestamp supplied by the user. Reports label
+because a stale offline backup can resurrect a deleted record. Measured routine logs and route logs must still be edited in the app to preserve timings. Manual workout end timestamps use the actual local wall-clock timestamp supplied by the user; date-only routine logs use an explicitly labeled internal sort anchor instead. Route coordinates are not returned by the MCP. Reports label
 external kg × reps and do not infer missing bodyweight or assistance.
 
 ## Run and verify

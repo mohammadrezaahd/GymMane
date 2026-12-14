@@ -132,6 +132,22 @@ final _workoutFields = <String, Object?>{
     'id': _str('Existing exercise ID'), 's': _list(_loggedSet, max: 100),
   }, ['id','s']), max: 500),
 };
+final _structuredActual = _schema({
+  'i': _int('Exact target sequence from get_routine_targets or the historical snapshot', 0, 4999),
+  'w': _num('Actual kg, explicitly confirmed; 0 for no external load', 0, 1000),
+  'r': _int('Actual reps, or actual left reps for each-side mode', 0, 999),
+  'rr': _int('Actual right reps for each-side mode', 0, 999),
+  't': _int('Actual seconds for timed targets', 1, 86400),
+  'km': _num('Actual distance for cardio targets', 0, 1000),
+  'e': _num('Actual RPE if recorded', 1, 10),
+  'n': _str('Actual set note'),
+}, ['i','w']);
+final _structuredFields = <String,Object?>{
+  'actuals': _list(_structuredActual,max:5000),
+  'skipped': _list(_int('Explicitly skipped target sequence',0,4999),max:5000),
+  'minutes': _int('Actual total duration in minutes, omit if unknown',0,1440),
+  'note': _str('Workout note'),
+};
 final _revision = _int('Revision returned by a read tool. On conflict, re-read; do not overwrite.', 0, 9007199254740991);
 final _page = <String, Object?>{
   'limit': _int('Maximum records (default 30)', 1, 100),
@@ -165,6 +181,8 @@ final List<Json> trainingTools = [
   _tool('list_equipment', 'List native and custom equipment categories.', _schema({})),
   _tool('list_routines', 'List routine summaries; get_routine reads the actual plan.', _schema({..._page})),
   _tool('get_routine', 'Read full native routine, sets, equipment and repeat groups.', _schema({'id': _str('Routine ID')}, ['id'])),
+  _tool('get_routine_targets', 'Expand the current native routine into ordered set targets, including repeat rounds. Read before logging actual sets.',
+      _schema({'id': _str('Routine ID')}, ['id'])),
   _tool('list_programs', 'List saved weekly training programs and active schedule.', _schema({..._page})),
   _tool('get_program', 'Read saved weekly program by ID.', _schema({'id': _str('Program ID')}, ['id'])),
   _tool('list_workouts', 'Read historical workout summaries. Dates are local calendar dates.',
@@ -197,7 +215,11 @@ final List<Json> trainingTools = [
       {'id': _str('Program ID')}, ['id'], destructive: true),
   _mutation('log_workout', 'Register an actually completed historical or current workout. Supply actual end timestamp, duration, repetitions and kg; never turn a planned set into a completed set without confirmation.',
       {'workout': _schema(_workoutFields, ['d','dur','ex'])}, ['workout']),
-  _mutation('update_workout', 'Edit actual values of an existing manual log by exact end timestamp. Structured routine or route logs must be edited in the app; timestamp cannot be changed.',
+  _mutation('log_routine_workout', 'Record an actually completed routine on a calendar date, with explicit confirmed actual values and skipped target sequences. No invented workout time. Read get_routine_targets first; unreported targets stay unlogged.',
+      {'id':_str('Routine ID'),'day':_str('Actual local date YYYY-MM-DD'),..._structuredFields}, ['id','day','actuals']),
+  _mutation('update_routine_workout', 'Correct a date-only historical routine log using its ORIGINAL target snapshots, not the current routine. Supply the entire confirmed actual and skipped list. Measured or route logs must be edited in the app.',
+      {'ended_at':_str('Exact native record timestamp from list_workouts'),..._structuredFields}, ['ended_at','actuals'], destructive:true),
+  _mutation('update_workout', 'Edit actual values of an existing manual log by exact end timestamp. For date-only routine logs use update_routine_workout. Measured or route logs must be edited in the app; timestamp cannot be changed.',
       {'ended_at': _str('Exact native end timestamp'), 'patch': _schema({..._workoutFields}..remove('d'))},
       ['ended_at','patch'], destructive: true),
 ];
@@ -269,7 +291,7 @@ class McpTraining {
     return _rows(s, key).where((x) {
       final d = x['d'];
       if (d is! String || d.length < 10 || DateTime.tryParse(d) == null) return false;
-      final day = d.substring(0, 10);
+      final day = key=='sessions' ? _workoutDay(x) : d.substring(0, 10);
       return (from == null || day.compareTo(from) >= 0) && (to == null || day.compareTo(to) <= 0);
     }).toList()..sort((a,b) => (b['d'] as String).compareTo(a['d'] as String));
   }
@@ -291,10 +313,20 @@ class McpTraining {
       ? (set['rl'] as num) + (set['rr'] as num) : (set['r'] as num? ?? 0);
   num _volume(Json set) => _working(set)
       ? _reps(set) * (set['w'] as num? ?? 0) * (set['em'] == 2 ? 2 : 1) : 0;
+  String _workoutDay(Json w) {
+    final details = w['rlg'];
+    final d = details is Map && details['day'] is String ? details['day'] as String : w['d'] as String;
+    if (details is Map) return d.substring(0,10);
+    final parsed = DateTime.tryParse(d);
+    if (parsed == null) return d.substring(0,10);
+    return parsed.subtract(Duration(seconds:(w['dur'] as num? ?? 0).toInt())).toIso8601String().substring(0,10);
+  }
   Json _summary(Json workout) {
     final moves = _moves(workout);
     final sets = moves.expand(_sets).where(_working);
-    return {'ended_at': workout['d'], 'duration_seconds': workout['dur'],
+    return {'ended_at': workout['d'], 'workout_day':_workoutDay(workout),
+      'timestamp_is_sort_anchor':workout['rlg'] is Map && (workout['rlg'] as Map)['timing']==null,
+      'duration_seconds': workout['dur'],
       'name': workout['n'], 'routine_id': workout['r'], 'exercise_count': moves.length,
       'working_sets': sets.length, 'external_volume_kg': sets.fold<num>(0, (a,b) => a + _volume(b)),
       'structured': workout['rlg'] != null, 'route': workout['rt'] != null};
@@ -326,6 +358,9 @@ class McpTraining {
         }).toList();
         return {'total': rows.length, 'routines': _paginate(rows,a)};
       case 'get_routine': return {'routine': _find(_rows(s,'routines'), _argId(a))};
+      case 'get_routine_targets':
+        final routine = _find(_rows(s,'routines'),_argId(a));
+        return {'routine_id':routine['id'],'name':routine['n'],'targets':_targets(routine,s)};
       case 'list_programs':
         final rows = _rows(s,'savedPlans');
         return {'total': rows.length, 'programs': _paginate(rows,a), 'active': _activeProgram(s)};
@@ -334,13 +369,17 @@ class McpTraining {
         final rows = _dated(s,'sessions',a);
         return {'total': rows.length, 'workouts': _paginate(rows,a).map(_summary).toList()};
       case 'get_workout':
-        return {'workout': _find(_rows(s,'sessions'), _argId(a,'ended_at'), key:'d')};
+        final workout = {..._find(_rows(s,'sessions'), _argId(a,'ended_at'), key:'d')};
+        final hasRoute = workout.remove('rt') != null;
+        return {'workout':workout,'has_route':hasRoute,
+          'workout_day':_workoutDay(workout),
+          'timestamp_is_sort_anchor':workout['rlg'] is Map && (workout['rlg'] as Map)['timing']==null};
       case 'exercise_history':
         final id = _argId(a);
         final rows = <Json>[
           for (final w in _dated(s,'sessions',a))
             if (_moves(w).any((x) => x['id'] == id))
-              {'ended_at': w['d'], 'exercises': _moves(w).where((x) => x['id'] == id).toList()}
+              {'ended_at': w['d'], 'workout_day':_workoutDay(w), 'exercises': _moves(w).where((x) => x['id'] == id).toList()}
         ];
         return {'total': rows.length, 'history': _paginate(rows,a)};
       case 'body_weight':
@@ -516,7 +555,7 @@ class McpTraining {
         _number(set['w'],'weight kg',0,1000);
         if (set['t'] != null) _integer(set['t'],'seconds',1,86400);
         if (set['km'] != null) _number(set['km'],'distance km',0,1000);
-        if (reps == 0 && set['t'] == null && (set['km'] as num? ?? 0) == 0) _bad('A completed set needs reps, time or distance.');
+        if (reps == 0 && set['t'] == null && (set['km'] as num? ?? 0) == 0 && set['k'] != 3) _bad('A completed set needs reps, time or distance.');
         if ((set['rl'] == null) != (set['rr'] == null)) _bad('Supply both left and right reps.');
         for (final key in ['rl','rr']) { if(set[key]!=null) _integer(set[key],key,0,999); }
         if (set['k'] != null) _integer(set['k'],'set kind',0,5);
@@ -535,6 +574,161 @@ class McpTraining {
     if (raw['n'] != null) row['n'] = _text(raw['n'],'workout name',max:160);
     if (routineId != null) row['r'] = routineId;
     return row;
+  }
+
+  List<Json> _targets(Json routine, Json state) {
+    final slots = _array(routine['ex'],'ex').cast<String>();
+    final groups = <String,Json>{};
+    for(final group in _rows(routine,'eg')) {
+      for(final slot in _array(group['ex'],'group slots').cast<String>()) {
+        if(groups.containsKey(slot) || !slots.contains(slot)) _bad('Invalid routine group.');
+        groups[slot] = group;
+      }
+    }
+    final out = <Json>[];
+    final seen = <String>{};
+    final catalog = _catalog(state);
+    String mode(String id) {
+      final forced = (state['exMode'] as Map?)?[id];
+      return forced=='weight' ? '' : (forced ?? catalog[id]?['k'] ?? '') as String;
+    }
+    List<Json> plans(String slot) => _array((routine['p'] as Map?)?[slot] ?? [],'planned sets',max:100)
+        .map((v)=>_object(v,'planned set')).toList();
+    void add(String slot,Json plan,int n,{Json? group,int? round}) {
+      if(out.length>=5000) _bad('Routine contains too many targets.');
+      final id = _base(slot);
+      final ex = catalog[id];
+      if(ex==null) _bad('Missing exercise: '+id);
+      final m = mode(id);
+      final section = (routine['sec'] as Map?)?[slot];
+      final note = (routine['notes'] as Map?)?[slot];
+      out.add({'i':out.length,'slot':slot,'id':id,'n':ex['n'],'p':ex['p'],'set':n,
+        'plan':plan,if(section!=null)'section':section,
+        if(group!=null)'group':group['id'],if(group!=null)'groupTitle':group['n']??'',
+        if(round!=null)'round':round,if(group!=null)'rounds':group['r'],
+        if(plan['t']!=null || (plan['r']==null && m.isNotEmpty))'timed':true,
+        if(m=='cardio')'cardio':true,if(note is String && note.isNotEmpty)'note':note});
+    }
+    for(final slot in slots) {
+      final group = groups[slot];
+      if(group==null) {
+        final pp = plans(slot);
+        if(pp.isEmpty) {
+          final n = _integer((routine['s'] as Map?)?[slot] ?? (mode(_base(slot))=='cardio'?1:3),'sets',1,100);
+          for(var i=1;i<=n;i++) { add(slot,{},i); }
+        } else {
+          for(var i=0;i<pp.length;i++) { add(slot,pp[i],i+1); }
+        }
+        continue;
+      }
+      if(!seen.add(_text(group['id'],'group id'))) continue;
+      final rounds = _integer(group['r'],'rounds',1,50);
+      final members = slots.where((s)=>identical(groups[s],group));
+      for(var round=1;round<=rounds;round++) {
+        for(final member in members) {
+          final pp = plans(member);
+          var n=0;
+          if(round==1) {
+            for(final warm in pp.where((p)=>p['k']==1)) {
+              add(member,warm,++n,group:group,round:round);
+            }
+          }
+          add(member,pp.where((p)=>p['k']!=1).firstOrNull ?? {},++n,group:group,round:round);
+        }
+      }
+    }
+    return out;
+  }
+
+  List<Json> _historicalTargets(Json workout) {
+    final details = _object(workout['rlg'],'routine log');
+    final byId = <int,Json>{};
+    void add(Object? v) {
+      final target = _object(v,'original target');
+      final i = _integer(target['i'],'sequence',0,4999);
+      if(byId.containsKey(i)) _bad('Duplicate historical target.');
+      byId[i]=target;
+    }
+    for(final ex in _moves(workout)) {
+      for(final set in _sets(ex)) { add(set['lt']); }
+    }
+    for(final miss in _rows(details,'missed')) { add(miss['target']); }
+    return byId.values.toList()..sort((a,b)=>(a['i'] as num).compareTo(b['i'] as num));
+  }
+
+  Json _structuredWorkout(Json a,List<Json> targets, String routineId,
+      String templateName,String day,List<Json> existing,{Json? old}) {
+    if(targets.isEmpty || targets.length>5000) _bad('No valid routine targets.');
+    final byId = {for(final t in targets) t['i'] as int:t};
+    if(byId.length!=targets.length) _bad('Duplicate routine targets.');
+    final actuals = <int,Json>{};
+    for(final v in _array(a['actuals'],'actuals',max:5000)) {
+      final raw = _object(v,'actual');
+      _keys(raw,(_structuredActual['properties'] as Map).keys.cast<String>().toSet());
+      final i = _integer(raw['i'],'sequence',0,4999);
+      final target = byId[i];
+      if(target==null || actuals.containsKey(i)) _bad('Unknown or duplicate confirmed target.');
+      final p = _object(target['plan'],'target plan');
+      final timed = target['timed']==true;
+      final each = !timed && p['em']==1;
+      final weight = _number(raw['w'],'actual kg',0,1000);
+      final reps = timed ? 0 : _integer(raw['r'],'actual reps',0,999);
+      final right = each ? _integer(raw['rr'],'actual right reps',0,999) : null;
+      if(!each && raw.containsKey('rr')) _bad('Right reps only apply to each-side sets.');
+      if(timed && raw.containsKey('r')) _bad('Use seconds, not reps, for a timed target.');
+      if(!timed && raw.containsKey('t')) _bad('Seconds only apply to timed targets.');
+      if(target['cardio']!=true && raw.containsKey('km')) _bad('Distance only applies to cardio.');
+      actuals[i] = {'r':each?min(reps,right!):reps,'w':weight,
+        if(each)'rl':reps,if(each)'rr':right,
+        if(timed)'t':_integer(raw['t'],'actual seconds',1,86400),
+        if(raw['km']!=null)'km':_number(raw['km'],'km',0,1000),
+        if(raw['e']!=null)'e':_number(raw['e'],'RPE',1,10),
+        if(raw['n']!=null)'n':_text(raw['n'],'note',max:2000,empty:true),
+        if(p['k']!=null && p['k']!=0)'k':p['k'],
+        if(!timed && p['em']!=null && p['em']!=0)'em':p['em'],
+        if(p['eq'] is String && (p['eq'] as String).trim().isNotEmpty)'eq':p['eq'],
+        'lt':target};
+    }
+    if(actuals.isEmpty) _bad('Confirm at least one actual set.');
+    final skipped = <int>{};
+    for(final v in _array(a['skipped']??[],'skipped',max:5000)) {
+      final i = _integer(v,'skipped sequence',0,4999);
+      if(!byId.containsKey(i) || actuals.containsKey(i) || !skipped.add(i)) _bad('Invalid skipped target.');
+    }
+    final moves = <Json>[], missed = <Json>[];
+    Json? previous;
+    for(final target in targets) {
+      final i = target['i'] as int;
+      final actual = actuals[i];
+      if(actual==null) {
+        missed.add({'target':target,'skipped':skipped.contains(i)});
+      } else {
+        if(previous!=null && previous['slot']==target['slot'] && previous['round']==target['round'] && moves.isNotEmpty) {
+          (moves.last['s'] as List).add(actual);
+        } else {
+          moves.add({'id':target['id'],'n':target['n'],'p':target['p'],'s':[actual]});
+        }
+        previous=target;
+      }
+    }
+    final today=clock();
+    if(day.compareTo(today.toIso8601String().substring(0,10))>0) _bad('Future workout date.');
+    // Native date-only logs use a same-day internal registration anchor.
+    // It is explicitly not an observed workout end time.
+    var anchor=DateTime.parse(day+'T'+today.toIso8601String().split('T').last);
+    if(old==null) {
+      while(existing.any((v)=>DateTime.tryParse(v['d'].toString())==anchor)) {
+        anchor=anchor.add(const Duration(microseconds:1));
+        if(anchor.toIso8601String().substring(0,10)!=day) _bad('No unique historical timestamp available.');
+      }
+    }
+    final oldDetails=old?['rlg'] as Map?;
+    final duration = a['minutes']!=null ? _integer(a['minutes'],'minutes',0,1440)*60 : old?['dur']??0;
+    final note = a.containsKey('note') ? _text(a['note'],'note',max:4000,empty:true) : oldDetails?['note']??'';
+    return {...?old,'d':old?['d']??anchor.toIso8601String(),'dur':duration,
+      'r':routineId,'n':templateName,'ex':moves,
+      'rlg':{'day':day+'T00:00:00.000','name':templateName,
+        if(note!='')'note':note,if(missed.isNotEmpty)'missed':missed}};
   }
 
   Json _write(String name, Json a, Json s) {
@@ -602,6 +796,26 @@ class McpTraining {
         s['savedPlans'] = rows;
         _activate(s,row);
         return {'program':row,if(preserved!=null)'preserved_previous_program_id':preserved};
+      case 'log_routine_workout':
+        final routine = _find(_rows(s,'routines'),_argId(a));
+        final day = _date(a['day'],'day');
+        final rows = _rows(s,'sessions');
+        final row = _structuredWorkout(a,_targets(routine,s),routine['id'] as String,routine['n'] as String,day,rows);
+        rows.add(row);
+        rows.sort((a,b)=>(a['d'] as String).compareTo(b['d'] as String));
+        s['sessions']=rows;
+        return {'workout':row,'workout_day':day,'timestamp_is_sort_anchor':true};
+      case 'update_routine_workout':
+        final rows = _rows(s,'sessions');
+        final old = _find(rows,_argId(a,'ended_at'),key:'d');
+        final details = _object(old['rlg'],'routine log');
+        if(details['timing']!=null || old['rt']!=null) _bad('Measured or route logs must be edited in the app.');
+        final day = _date((details['day'] as String).substring(0,10),'day');
+        final row = _structuredWorkout(a,_historicalTargets(old),old['r'] as String,
+            details['name'] as String,day,rows,old:old);
+        rows[rows.indexOf(old)]=row;
+        s['sessions']=rows;
+        return {'workout':row,'workout_day':day,'timestamp_is_sort_anchor':true};
       case 'log_workout':
         final row = _workoutInput(_object(a['workout'],'workout'),s);
         final rows = _rows(s,'sessions');
@@ -615,7 +829,7 @@ class McpTraining {
       case 'update_workout':
         final rows = _rows(s,'sessions');
         final old = _find(rows,_argId(a,'ended_at'),key:'d');
-        if(old['rlg']!=null || old['rt']!=null) _bad('Edit structured or route logs in the app.');
+        if(old['rlg']!=null || old['rt']!=null) _bad('Use update_routine_workout for date-only routine logs; measured or route logs must be edited in the app.');
         final patch = _object(a['patch'],'patch');
         _keys(patch,{..._workoutFields.keys}..remove('d'));
         final existing = <String,dynamic>{for(final k in _workoutFields.keys)if(old.containsKey(k))k:old[k]};

@@ -122,7 +122,7 @@ void main() {
     final list=await rpc('tools/list',{});
     expect(list.status,200);
     final tools=decoded(list)['result']['tools'] as List;
-    expect(tools.length,24);
+    expect(tools.length,27);
     expect(list.body,isNot(contains('alice private routine')));
     expect(list.body,isNot(contains(alicePass)));
     expect((await request('GET','/mcp')).status,405);
