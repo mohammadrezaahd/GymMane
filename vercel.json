@@ -113,6 +113,26 @@
     {
       "source": "/account/delete",
       "destination": "/api/cloud?route=account/delete"
+    },
+    {
+      "source": "/account/register",
+      "destination": "/api/cloud?route=account/register"
+    },
+    {
+      "source": "/account/login",
+      "destination": "/api/cloud?route=account/login"
+    },
+    {
+      "source": "/account/device-logout",
+      "destination": "/api/cloud?route=account/device-logout"
+    },
+    {
+      "source": "/account/upgrade",
+      "destination": "/api/cloud?route=web/upgrade"
+    },
+    {
+      "source": "/account/remove",
+      "destination": "/api/cloud?route=web/remove"
     }
   ],
   "headers": [

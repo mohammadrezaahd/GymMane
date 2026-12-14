@@ -31,7 +31,7 @@ function urlQuery(req,origin){
   }
   const exact={'/mcp':'mcp','/.well-known/oauth-protected-resource':'resource','/.well-known/oauth-protected-resource/mcp':'resource',
     '/.well-known/oauth-authorization-server':'metadata','/oauth/authorize':'authorize','/oauth/token':'token','/oauth/revoke':'revoke','/health':'health'};
-  const webPaths={'/account':'web/account','/login':'web/login','/signup':'web/signup','/logout':'web/logout','/api/cloud/session':'web/session','/api/state':'web/state','/api/rev':'web/rev','/api/info':'web/info'};
+  const webPaths={'/account':'web/account','/login':'web/login','/signup':'web/signup','/logout':'web/logout','/account/upgrade':'web/upgrade','/account/remove':'web/remove','/api/cloud/session':'web/session','/api/state':'web/state','/api/rev':'web/rev','/api/info':'web/info'};
   const route=exact[url.pathname]??webPaths[url.pathname]??(url.pathname.startsWith('/account/')?url.pathname.slice(1):out.route);
   return {route,query:out};
 }
@@ -68,16 +68,18 @@ function requireMethod(req,res,...allowed){
   if(!allowed.includes(req.method)){res.setHeader('allow',allowed.join(', '));bad('Method not allowed.',405);}
 }
 function consentPage(tx,web=false){
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect coahOS</title><link rel="stylesheet" href="'+(web?'/cloud-assets/style.css':'/style.css')+'"></head><body><main class="shell"><div class="brand">coahOS <span>Cloud</span></div><section class="panel"><div class="eyebrow">Secure account connection</div><h1>Connect to ChatGPT</h1><p class="muted">Authorize access to your own training account.</p><ul>'+tx.grants.map(g=>'<li>'+htmlEscape(g)+'</li>').join('')+'</ul><form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="'+htmlEscape(tx.nonce)+'"><input type="hidden" name="transaction" value="'+htmlEscape(tx.transaction)+'">'+(tx.accountLabel?'<p>Signed in as <strong>'+htmlEscape(tx.accountLabel)+'</strong>. Authorize only if you want ChatGPT to access this account.</p>':'<label for="key">Your coahOS account key</label><input id="key" name="account_key" type="password" required autocomplete="current-password" maxlength="46"><p class="muted">Use your own account key, never paste it into ChatGPT.</p>')+'<div class="actions"><button name="decision" value="allow">Authorize connection</button><button name="decision" value="deny" class="secondary" formnovalidate>Cancel</button></div></form><p><a href="'+(web?'/account':'/')+'" target="_blank" rel="noopener noreferrer">Create or manage your cloud account</a></p></section></main></body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect coahOS</title><link rel="stylesheet" href="'+(web?'/cloud-assets/style.css':'/style.css')+'"></head><body><main class="shell"><div class="brand">coahOS <span>Cloud</span></div><section class="panel"><div class="eyebrow">Secure account connection</div><h1>Connect to ChatGPT</h1><p class="muted">Authorize access to your own training account.</p><ul>'+tx.grants.map(g=>'<li>'+htmlEscape(g)+'</li>').join('')+'</ul><form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="'+htmlEscape(tx.nonce)+'"><input type="hidden" name="transaction" value="'+htmlEscape(tx.transaction)+'">'+(tx.accountLabel?'<p>Signed in as <strong>'+htmlEscape(tx.accountLabel)+'</strong>. Authorize only if you want ChatGPT to access this account.</p>':'<label for="username">Username</label><input id="username" name="username" autocomplete="username" maxlength="32"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" maxlength="256"><details><summary>Older account (0.3.0)</summary><label for="key">Legacy account key</label><input id="key" name="account_key" type="password" autocomplete="off" maxlength="46"><p class="muted">Only use the old key if you have not upgraded your account.</p></details>')+'<div class="actions"><button name="decision" value="allow">Authorize connection</button><button name="decision" value="deny" class="secondary" formnovalidate>Cancel</button></div></form><p><a href="'+(web?'/account':'/')+'" target="_blank" rel="noopener noreferrer">Create or manage your cloud account</a></p></section></main></body></html>';
 }
-function accountPage(origin,account=null,summary=null,newKey=null){
+function accountPage(origin,account=null,summary=null,newKey=null,username=null){
   const label=htmlEscape(account?.label??'');
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>coahOS | Your account</title><link rel="stylesheet" href="/cloud-assets/style.css"></head><body><main class="shell"><div class="brand">coahOS <span>Cloud</span></div><section class="hero"><h1>Your training.<br>Connected.</h1><p>One private training workspace for the web app and ChatGPT.</p></section>'+
     (account?'<section class="panel"><div class="eyebrow">Signed in</div><h2>'+label+'</h2>'+
       (newKey?'<div class="notice"><strong>Save your recovery key now.</strong><p>It is shown once and is required to sign in on another device. Do not share it or paste it into ChatGPT.</p><code class="key">'+htmlEscape(newKey)+'</code></div>':'')+
+      (username?'<p class="muted">Username: '+htmlEscape(username)+'</p>':'<details><summary>Upgrade to username and password</summary><form method="post" action="/account/upgrade"><label>Username<input name="username" required autocomplete="username" minlength="3" maxlength="32"></label><label>New password<input name="password" required type="password" autocomplete="new-password" minlength="12" maxlength="256"></label><label>Current legacy key<input name="account_key" required type="password" autocomplete="off" maxlength="46"></label><button>Upgrade existing account</button></form></details>')+
       '<div class="stats"><div><strong>'+summary.routines+'</strong><span>Routines</span></div><div><strong>'+summary.programs+'</strong><span>Programs</span></div><div><strong>'+summary.workouts+'</strong><span>Workouts</span></div><div><strong>'+summary.revision+'</strong><span>Revision</span></div></div><div class="actions"><a href="/" class="button">Open training app</a><a href="/cloud-tools.html" class="button secondary">Backup &amp; account tools</a><a href="/account/export" class="button secondary">Export JSON</a></div></section><section class="panel"><h2>Connect to ChatGPT</h2><p>Add a custom MCP app with OAuth / CIMD. Use this endpoint:</p><code>'+htmlEscape(origin+'/mcp')+'</code><p class="muted">Authorize your signed-in account. Both surfaces read and write the same private cloud data. Previous MCP connections remain valid until revoked.</p><form method="post" action="/logout"><button class="secondary">Sign out of web app</button></form></section>':
-      '<section class="columns"><div class="panel"><h2>Create a cloud account</h2><p class="muted">Your data is private to your account. Save the generated recovery key to sign in on another device.</p><form method="post" action="/signup"><label for="label">Display name</label><input id="label" name="label" required maxlength="80" autocomplete="nickname"><button>Create account</button></form></div><div class="panel"><h2>Sign in</h2><p class="muted">Existing coahOS Cloud account keys work here. Your web session is remembered securely for up to 30 days.</p><form method="post" action="/login"><label for="key">Account key</label><input id="key" name="account_key" type="password" required maxlength="46" autocomplete="current-password"><button>Sign in</button></form></div></section>')+
-    '<p class="muted">Private beta. Cloud JSON storage limit: 3 MB. Android backup transfer remains manual. Media files are not included in JSON backups; cloud media upload is not enabled yet.</p></main></body></html>';
+      '<section class="columns"><div class="panel"><h2>Create a cloud account</h2><p class="muted">Use the same username and password on your phone, web and ChatGPT. Keep your password in a password manager; email recovery is not available yet.</p><form method="post" action="/signup"><label>Display name<input name="label" maxlength="80" autocomplete="nickname"></label><label>Username<input name="username" required autocomplete="username" minlength="3" maxlength="32"></label><label>Password<input name="password" required type="password" autocomplete="new-password" minlength="12" maxlength="256"></label><button>Create account</button></form></div><div class="panel"><h2>Sign in</h2><form method="post" action="/login"><label>Username<input name="username" required autocomplete="username" maxlength="32"></label><label>Password<input name="password" required type="password" autocomplete="current-password" maxlength="256"></label><button>Sign in</button></form><details><summary>Existing 0.3.0 account</summary><p>Use your old key once to sign in and upgrade your existing account.</p><form method="post" action="/login"><label>Legacy account key<input name="account_key" type="password" required maxlength="46" autocomplete="off"></label><button>Sign in with old key</button></form></details></div></section>')+
+    (account&&username?'<section class="panel"><details><summary>Delete cloud account</summary><p>Deletes this cloud account, training data and all sessions. Local phone backups remain. This is irreversible.</p><form method="post" action="/account/remove"><label>Current password<input name="password" required type="password" autocomplete="current-password" maxlength="256"></label><label>Type DELETE<input name="confirm" required autocomplete="off"></label><button>Delete account</button></form></details></section>':'')+
+    '<p class="muted">Private beta. Cloud JSON storage limit: 3 MB. Android training sync is optional. Media files are not included in JSON backups; cloud media upload is not enabled yet.</p></main></body></html>';
 }
 export function createService({store,auth,engine,tools,origin,clock=Date.now,web=false}){
   const toolMap=new Map(tools.map(t=>[t.name,t]));
@@ -106,7 +108,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
     if(msg.params!==undefined&&!plain(msg.params))return json(res,rpcError(id,-32602,'Invalid params.'));
     const p=msg.params??{};
     if(msg.method==='initialize')return json(res,rpc(id,{protocolVersion:PROTOCOLS.includes(p.protocolVersion)?p.protocolVersion:PROTOCOLS[0],
-      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.2.2'},
+      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.3.0'},
       instructions:'Use only the authorized account. Search exercises before creating. Read the current revision before writes and re-read on conflicts. Loads are in kg. Record only actual completed sets, never invent historical dates, times or weights. A write updates the same private state used by the signed-in coahOS Web app; Android backup transfer remains manual until native sync is enabled.'}));
     if(msg.method==='ping')return json(res,rpc(id,{}));
     if(msg.method==='tools/list')return json(res,rpc(id,{tools}));
@@ -153,7 +155,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
       // Never permit null origins for account, token or MCP calls.
       const browserConsent=route==='authorize'&&req.method==='POST';
       const fetchSite=req.headers['sec-fetch-site'];
-      const webForm=web&&req.method==='POST'&&['web/login','web/signup','web/logout'].includes(route);
+      const webForm=web&&req.method==='POST'&&['web/login','web/signup','web/logout','web/upgrade','web/remove'].includes(route);
       const privateSameOriginForm=(browserConsent||webForm)&&requestOrigin==='null'&&fetchSite==='same-origin';
       const chatgptMcp=route==='mcp'&&requestOrigin==='https://chatgpt.com';
       if(browserConsent&&fetchSite&&fetchSite!=='same-origin')bad('Forbidden origin.',403);
@@ -167,17 +169,11 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
           requireMethod(req,res,'GET','POST');
           if(req.method==='GET')return go('/account');
           const input=await body(req,'form',4096);
-          let key=input.account_key,created=null;
-          if(route==='web/signup'){
-            const ip=String(req.headers['x-vercel-forwarded-for']??req.socket?.remoteAddress??'unknown').slice(0,128);
-            created=await auth.createAccount(input.label,ip);key=created.account_key;
-          }
-          const account=await auth.accountFromKey(key);
-          // Rotate the old browser session rather than retaining it across login.
+          const ip=String(req.headers['x-vercel-forwarded-for']??req.socket?.remoteAddress??'unknown').slice(0,128);
+          const account=route==='web/signup'?await auth.registerPassword({username:input.username,password:input.password,label:input.label},ip):input.account_key?await auth.accountFromKey(input.account_key):await auth.passwordAccount(input.username,input.password);
           await auth.endBrowserSession(req);
-          res.setHeader('set-cookie',await auth.startBrowserSession(key));
-          if(created)return html(accountPage(origin,account,{routines:0,programs:0,workouts:0,revision:1},created.account_key),201);
-          return go('/');
+          res.setHeader('set-cookie',await auth.startBrowserSessionForAccount(account));
+          return go(route==='web/signup'?'/account':'/');
         }
         if(route==='web/logout'){
           requireMethod(req,res,'GET','POST');
@@ -185,11 +181,33 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
           res.setHeader('set-cookie',await auth.endBrowserSession(req));return go('/account');
         }
         const account=await auth.browserAccount(req);
+        if(route==='web/upgrade'||route==='web/remove'){
+          requireMethod(req,res,'POST');
+          if(!account)bad('Sign in first.',401,'unauthorized');
+          const input=await body(req,'form',4096);
+          if(route==='web/upgrade'){
+            const legacy=await auth.accountFromKey(input.account_key);
+            if(legacy.id!==account.id)bad('The legacy key belongs to a different account.',403);
+            await auth.registerPassword({username:input.username,password:input.password,legacyKey:input.account_key},'web-upgrade');
+            return go('/account');
+          }
+          const record=await auth.passwordRecord(account.id);
+          if(!record||input.confirm!=='DELETE')bad('Type DELETE to confirm cloud account removal.');
+          const verified=await auth.passwordAccount(record[0].slice(2),input.password);
+          if(verified.id!==account.id)bad('Account identity changed.',403);
+          // Tombstone state first so a transient storage failure can be retried
+          // while the owner still has a valid authenticated session.
+          const id=verified.id;
+          await change(store,pathFor(id),old=>old?.deleted===true?undefined:{deleted:true,revision:(old?.revision??1)+1,deletedAt:new Date(clock()).toISOString()});
+          await auth.deletePasswordAccount(verified);
+          res.setHeader('set-cookie',await auth.endBrowserSession(req));return go('/account');
+        }
         if(route==='web/account'){
           requireMethod(req,res,'GET');
           if(!account)return html(accountPage(origin));
           const {data}=await load(account.id);
-          return html(accountPage(origin,account,{routines:data.state.routines?.length??0,programs:data.state.savedPlans?.length??0,workouts:data.state.sessions?.length??0,revision:data.revision}));
+          const record=await auth.passwordRecord(account.id);
+          return html(accountPage(origin,account,{routines:data.state.routines?.length??0,programs:data.state.savedPlans?.length??0,workouts:data.state.sessions?.length??0,revision:data.revision},null,record?.[0].slice(2)));
         }
         if(!account)bad('Sign in to your web account.',401,'unauthorized');
         // A tab opened under one identity must never read or write a different
@@ -224,7 +242,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
         requireMethod(req,res,'GET');
         const native=await engine(null,['tools']);await store.read('limits/signup.json');
         if(!Array.isArray(native)||native.length!==tools.length)throw Error('Native health check failed');
-        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.2.2'});
+        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.3.0'});
       }
       if(route==='resource'||route==='metadata'){
         requireMethod(req,res,'GET');return json(res,route==='resource'?auth.protectedMetadata():auth.authorizationMetadata());
@@ -257,6 +275,18 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
         return json(res,credentials);
       }
       if(route==='mcp')return await runMcp(req,res);
+      if(web&&['account/register','account/login','account/device-logout'].includes(route)){
+        requireMethod(req,res,'POST');
+        if(req.headers['x-coahos-ui']!=='1')bad('Use the account dashboard.',403);
+        if(route==='account/device-logout'){await auth.endDeviceSession(req);return json(res,{ok:true});}
+        const input=await body(req,'json',4096);
+        const ip=String(req.headers['x-vercel-forwarded-for']??req.socket?.remoteAddress??'unknown').slice(0,128);
+        const h=req.headers.authorization;
+        if(h!==undefined&&(route!=='account/register'||typeof h!=='string'||!h.startsWith('Account ')))bad('Unexpected authorization header.',400);
+        const legacyKey=typeof h==='string'&&h.startsWith('Account ')?h.slice(8):undefined;
+        const account=route==='account/register'?await auth.registerPassword({username:input.username,password:input.password,label:input.label,legacyKey},ip):await auth.passwordAccount(input.username,input.password);
+        return json(res,await auth.startDeviceSession(account),route==='account/register'?201:200);
+      }
       if(route==='account/create'){
         requireMethod(req,res,'POST');
         if(req.headers['x-coahos-ui']!=='1')bad('Use the account dashboard.',403);
@@ -289,7 +319,8 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
         const {previous,data}=await load(account.id);
         if(route==='account/status'){
           requireMethod(req,res,'GET');
-          return json(res,{label:account.label,account_id:account.id,revision:data.revision,source:data.source,updated_at:data.updatedAt,
+          const record=await auth.passwordRecord(account.id);
+          return json(res,{label:account.label,account_id:account.id,username:record?.[0].slice(2)??null,revision:data.revision,source:data.source,updated_at:data.updatedAt,
             routines:data.state.routines?.length??0,workouts:data.state.sessions?.length??0,
             programs:data.state.savedPlans?.length??0,connected_grants:Object.values(account.grants).filter(g=>!g.revoked&&g.refreshExp>clock()).length});
         }
@@ -303,7 +334,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
         if(input.mode==='training_sync'){
           // Native Android credentials only. Existing full-backup import stays
           // explicit and unchanged. Never overwrite an active web workout.
-          if(typeof req.headers.authorization!=='string'||!req.headers.authorization.startsWith('Account '))bad('Account key required for Android sync.',401,'unauthorized');
+          if(typeof req.headers.authorization!=='string'||!(/^(Account|Device) /.test(req.headers.authorization)))bad('Device or legacy account authorization required for Android sync.',401,'unauthorized');
           if(activeWorkout(data.state))bad('Finish or discard the active cloud workout first.',409,'active_workout');
           const training=input.training;
           if(!plain(training)||Object.keys(training).some(k=>!TRAINING_KEYS.has(k))||
@@ -318,6 +349,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
           return json(res,{ok:true,revision:next.revision});
         }
         if(input.mode!==undefined)bad('Unknown import mode.');
+        if(req.headers.authorization?.startsWith('Device '))bad('Use training sync on Android.',403);
         if(previous && input.replace!==true)bad('Export the current cloud backup and explicitly confirm replacement.',409,'conflict');
         if(!plain(input.state)||Buffer.byteLength(JSON.stringify(input.state))>MAX_STATE)bad('Select a native JSON backup under 3 MB.',413);
         const validation=await engine({op:'validate',state:input.state});
@@ -328,6 +360,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
       return text(res,'Not found',404);
     }catch(e){
       if(e instanceof Fault){
+        if(web&&['web/login','web/signup','web/upgrade','web/remove'].includes(route))return html('<!doctype html><html><head><title>Account</title><link rel="stylesheet" href="/cloud-assets/style.css"></head><body><main class="shell"><section class="panel"><h1>Could not complete the request</h1><p>'+htmlEscape(e.message)+'</p><a href="/account">Return to account</a></section></main></body></html>',e.status);
         if(route==='authorize'||route==='token')console.info('coahos_oauth',{stage:route,method:req.method==='GET'?'GET':'POST',status:e.status,error:e.code});
         return json(res,{error:e.code,error_description:e.message},e.status);
       }
