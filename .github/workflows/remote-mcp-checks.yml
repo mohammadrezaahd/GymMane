@@ -1,0 +1,62 @@
+name: Remote MCP checks
+
+on:
+  push:
+    branches:
+      - feature/coahos-remote-mcp
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: remote-mcp-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Server (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: '3.11.5'
+      - name: Verify native catalog projection
+        run: node scripts/generate_mcp_catalog.mjs --check
+      - name: Sync tests
+        working-directory: packages/sync
+        run: |
+          dart pub get
+          dart test
+      - name: Server analysis and tests
+        working-directory: server
+        run: |
+          dart pub get
+          dart analyze --no-fatal-infos
+          dart test --reporter expanded
+      - name: Compile isolated self-host server
+        working-directory: server
+        run: dart compile exe bin/server.dart -o coahos-server${{ runner.os == 'Windows' && '.exe' || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coahos-mcp-preview-${{ runner.os }}
+          path: server/coahos-server*
+          retention-days: 7
+
+  app-import:
+    name: Native routine import compatibility
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.41.9'
+          cache: true
+      - run: flutter pub get
+      - run: flutter test test/structured_routine_io_test.dart test/routine_exercise_groups_test.dart test/routine_log_test.dart

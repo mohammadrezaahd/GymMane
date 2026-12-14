@@ -16,6 +16,9 @@ Environment:
   GYMMANE_PEOPLE     several people, each with their own data: "Ana, Pablo" or "Ana:pass1, Pablo:pass2"
   GYMMANE_SYNC       folder shared with your phone through Syncthing (default DATA/sync, "off" to disable)
   GYMMANE_KEEP_DAYS  daily copies of your data to keep (default 30)
+  COAHOS_MCP_ORIGIN  opt-in HTTPS public origin for remote training MCP
+  COAHOS_MCP_CLIENT_ID / COAHOS_MCP_REDIRECT_URI / COAHOS_MCP_CLIENT_SECRET
+                    preconfigured OAuth client (see MCP.md)
 
   --health           exit 0 if the server answers, 1 if not''');
     return;

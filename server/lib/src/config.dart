@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'mcp_oauth.dart';
+
 class Person {
   const Person(this.name, this.label, this.password);
 
@@ -40,6 +42,7 @@ class Config {
     required this.password,
     required this.keepDays,
     this.people = const [],
+    this.mcp,
   });
 
   final int port;
@@ -50,6 +53,7 @@ class Config {
   final String? password;
   final int keepDays;
   final List<Person> people;
+  final McpOAuthConfig? mcp;
 
   factory Config.fromEnvironment([Map<String, String>? env]) {
     final e = env ?? Platform.environment;
@@ -70,6 +74,7 @@ class Config {
       password: read('GYMMANE_PASSWORD'),
       keepDays: int.tryParse(read('GYMMANE_KEEP_DAYS') ?? '') ?? 30,
       people: parsePeople(read('GYMMANE_PEOPLE')),
+      mcp: McpOAuthConfig.fromEnvironment(e),
     );
   }
 

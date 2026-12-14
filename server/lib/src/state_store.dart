@@ -29,6 +29,7 @@ class StateStore {
   Directory get _history => Directory('$dir/history');
 
   Snapshot? _cache;
+  Future<void> _writeTail = Future<void>.value();
 
   Future<void> open() async {
     await Directory(dir).create(recursive: true);
@@ -63,9 +64,16 @@ class StateStore {
     }
   }
 
-  Future<WriteResult> write(String text, {int? baseRev, String source = 'web'}) async {
+  Future<WriteResult> write(String text, {int? baseRev, String source = 'web'}) {
+    // Serialize the entire compare-and-write, including history and disk writes.
+    final result = _writeTail.then((_) => _write(text, baseRev: baseRev, source: source));
+    _writeTail = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return result;
+  }
+
+  Future<WriteResult> _write(String text, {int? baseRev, required String source}) async {
     final now = current;
-    if (baseRev != null && now.rev != 0 && baseRev != now.rev) return WriteResult.conflict(now.rev);
+    if (baseRev != null && baseRev != now.rev) return WriteResult.conflict(now.rev);
     final rev = now.rev + 1;
     final at = DateTime.now().toUtc();
     await _keepHistory(now);

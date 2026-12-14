@@ -8,6 +8,9 @@ import 'package:crypto/crypto.dart';
 
 import 'config.dart';
 import 'media_store.dart';
+import 'mcp_http.dart';
+import 'mcp_oauth.dart';
+import 'mcp_training.dart';
 import 'phone_sync.dart';
 import 'pages.dart';
 import 'state_store.dart';
@@ -76,6 +79,7 @@ class GymManeServer {
   final Config config;
   final List<Space> spaces = [];
   HttpServer? _http;
+  McpHttp? _mcp;
 
   static const _maxState = 64 * 1024 * 1024;
   static const _maxMedia = 80 * 1024 * 1024;
@@ -95,6 +99,26 @@ class GymManeServer {
     spaces
       ..clear()
       ..addAll(await _layout());
+    final mcpConfig = config.mcp;
+    if (mcpConfig != null) {
+      final accounts = {for (final s in spaces) s.person?.name ?? 'owner': s};
+      final passwords = accounts.values.map((s) => s.password).toList();
+      if (passwords.any((p) => p == null || p.length < 12) || passwords.toSet().length != passwords.length) {
+        throw const FormatException('Remote MCP requires a distinct password of at least 12 characters for every account.');
+      }
+      _mcp = McpHttp(McpOAuth(mcpConfig, authenticate: (account, given) {
+        final space = accounts[account];
+        if (space == null || space.locked || space.password == null) return false;
+        if (_same(given, space.password!)) return true;
+        space.failed();
+        return false;
+      }), (account) {
+        final space = accounts[account];
+        return space == null ? null : McpTraining(space.store, onChanged: () => space.sync?.changed());
+      });
+    } else {
+      _mcp = null;
+    }
     for (final s in spaces) {
       await s.start();
     }
@@ -123,7 +147,7 @@ class GymManeServer {
             keepDays: config.keepDays),
       ];
     }
-    final taken = {'api', 'index.html'};
+    final taken = {'api', 'index.html', 'mcp', 'oauth', '.well-known'};
     final web = Directory(config.webDir);
     if (await web.exists()) {
       await for (final e in web.list()) {
@@ -161,6 +185,12 @@ class GymManeServer {
       ..set('referrer-policy', 'no-referrer');
     try {
       final path = req.uri.path;
+      if (McpHttp.reservedPath(path)) {
+        final mcp = _mcp;
+        if (mcp == null) { res.statusCode = HttpStatus.notFound; return; }
+        await mcp.handle(req, path);
+        return;
+      }
       if (shared) {
         await _route(req, path);
         return;

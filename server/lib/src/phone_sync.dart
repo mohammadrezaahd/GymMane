@@ -120,7 +120,7 @@ class PhoneSync {
         await Future<void>.delayed(const Duration(milliseconds: 600));
         if (await f.length() != size) continue;
         final last = lastExport;
-        final result = await mergeZip(await f.readAsBytes(), incomingNewer: last == null || at.isAfter(last));
+        final result = await mergeZip(await f.readAsBytes(), incomingNewer: last == null || at.isAfter(last), incomingAt: at);
         _pulled[dev] = at.millisecondsSinceEpoch;
         if (result == null) {
           lastError = 'Could not read ${f.uri.pathSegments.last}';
@@ -141,7 +141,7 @@ class PhoneSync {
     }
   }
 
-  Future<bool?> mergeZip(Uint8List bytes, {required bool incomingNewer}) async {
+  Future<bool?> mergeZip(Uint8List bytes, {required bool incomingNewer, DateTime? incomingAt}) async {
     final Archive archive;
     try {
       archive = ZipDecoder().decodeBytes(bytes);
@@ -201,10 +201,19 @@ class PhoneSync {
       }
     }
 
-    final merged = mergeStates(local, incoming, incomingNewer: incomingNewer);
-    if (sameState(local, merged) && !added) return false;
-    await store.write(jsonEncode(merged), source: 'phone');
-    return true;
+    // Media IO above can yield while a web/MCP change is committed. Merge again
+    // from the newest snapshot and use the same serialized revision guard.
+    for (var attempt = 0; attempt < 5; attempt++) {
+      final snap = store.current;
+      final latest = snap.text == null ? <String, dynamic>{} : jsonDecode(snap.text!) as Map<String, dynamic>;
+      final newer = incomingNewer && !(incomingAt != null && snap.savedAt != null &&
+          (snap.source == 'mcp' || snap.source == 'web') && !incomingAt.isAfter(snap.savedAt!));
+      final merged = mergeStates(latest, incoming, incomingNewer: newer);
+      if (sameState(latest, merged) && !added) return false;
+      final saved = await store.write(jsonEncode(merged), baseRev: snap.rev, source: 'phone');
+      if (!saved.conflict) return true;
+    }
+    throw StateError('Concurrent state changes; retry phone sync.');
   }
 
   void changed() {
