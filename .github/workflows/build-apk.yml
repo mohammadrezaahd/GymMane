@@ -170,7 +170,6 @@ jobs:
           COAHOS_KEYSTORE_BASE64: ${{ secrets.COAHOS_KEYSTORE_BASE64 }}
           COAHOS_STORE_PASSWORD: ${{ secrets.COAHOS_STORE_PASSWORD }}
           COAHOS_KEY_PASSWORD: ${{ secrets.COAHOS_KEY_PASSWORD }}
-          COAHOS_KEY_ALIAS: ${{ secrets.COAHOS_KEY_ALIAS }}
           EXPECTED_SIGNER: ${{ vars.COAHOS_SIGNER_SHA256 }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
@@ -179,7 +178,6 @@ jobs:
           : "${COAHOS_KEYSTORE_BASE64:?Missing owner-controlled signing keystore}"
           : "${COAHOS_STORE_PASSWORD:?Missing store password}"
           : "${COAHOS_KEY_PASSWORD:?Missing key password}"
-          : "${COAHOS_KEY_ALIAS:?Missing key alias}"
           : "${EXPECTED_SIGNER:?Missing pinned public certificate SHA-256}"
           version="$(cat candidate/version.txt)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[1-9][0-9]*$ ]]
@@ -194,8 +192,9 @@ jobs:
           tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
           mkdir -p signed
           filename="coahOS-$name-$code.apk"
-          "$tools/apksigner" sign --ks "$keyfile" \
-            --ks-key-alias "$COAHOS_KEY_ALIAS" \
+          # Windows-exported PKCS12 friendly names can differ from Java key aliases.
+          # apksigner selects the sole key entry and rejects ambiguous keystores.
+          "$tools/apksigner" sign --ks "$keyfile" --ks-type PKCS12 \
             --ks-pass env:COAHOS_STORE_PASSWORD --key-pass env:COAHOS_KEY_PASSWORD \
             --out "signed/$filename" candidate/coahOS-unsigned.apk
           "$tools/apksigner" verify --verbose --print-certs "signed/$filename" > signed/signature.txt

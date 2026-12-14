@@ -40,9 +40,11 @@ SHA-256 fingerprint. The owner decides the custody and recovery locations.
 Create GitHub environment coahos-android-release, restrict it to the release
 branch and configure the required approval gate where supported. Add the
 owner-controlled keystore and credentials as environment secrets
-COAHOS_KEYSTORE_BASE64, COAHOS_STORE_PASSWORD, COAHOS_KEY_PASSWORD,
-COAHOS_KEY_ALIAS, and set COAHOS_SIGNER_SHA256 to the known public certificate
-SHA-256 fingerprint as an environment variable. Do not reuse the original
+COAHOS_KEYSTORE_BASE64, COAHOS_STORE_PASSWORD and COAHOS_KEY_PASSWORD.
+Use a PKCS#12 keystore with exactly one private-key entry; apksigner selects
+that entry without assuming the Windows certificate friendly name is its Java
+alias. Set COAHOS_SIGNER_SHA256 to the known public certificate SHA-256
+fingerprint as an environment variable. Do not reuse the original
 GymMane release credentials. The signing job receives only the immutable
 unsigned artifact from the tested build and checks the expected signer.
 
