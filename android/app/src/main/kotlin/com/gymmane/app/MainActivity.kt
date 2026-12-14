@@ -188,6 +188,7 @@ class MainActivity : FlutterActivity() {
 
         HealthBridge.attach(this, MethodChannel(messenger, HealthBridge.CHANNEL))
         BackupBridge.attach(this, MethodChannel(messenger, BackupBridge.CHANNEL))
+        CloudVault.attach(this, MethodChannel(messenger, CloudVault.CHANNEL))
         SoundBridge.attach(this, MethodChannel(messenger, SoundBridge.CHANNEL))
         AppIconBridge.attach(this, MethodChannel(messenger, AppIconBridge.CHANNEL))
         NfcBridge.attach(this, MethodChannel(messenger, NfcBridge.CHANNEL))

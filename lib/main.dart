@@ -12,6 +12,7 @@ import 'services/home_widget_bridge.dart';
 import 'services/nutrition_widgets.dart';
 import 'services/live_workout.dart';
 import 'services/local_store.dart';
+import 'services/cloud/phone_cloud.dart';
 import 'services/server/server_link.dart';
 import 'services/media_store.dart';
 import 'services/app_icon.dart';
@@ -71,6 +72,7 @@ Future<void> main() async {
     return;
   }
 
+  PhoneCloud.instance.start(watch: watch);
   fit.onWidgetsShouldUpdate = HomeWidgetBridge.update;
   NutritionWidgets.watch(HomeWidgetBridge.update);
   AutoBackup.instance.init();
