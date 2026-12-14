@@ -21,7 +21,7 @@ class MediaStore {
     }
   }
 
-  static bool get remote => kIsWeb && ServerLink.instance.available;
+  static bool get remote => kIsWeb && ServerLink.instance.available && !ServerLink.instance.cloud;
 
   static bool get ready => _dir != null || remote;
 

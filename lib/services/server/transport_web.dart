@@ -15,12 +15,64 @@ String? get personName {
   return name == null || name.isEmpty ? null : name;
 }
 
+String? get cloudAccount =>
+    web.document.querySelector('meta[name="coahos-cloud-account"]')?.getAttribute('content');
+
+String? _draftKey() {
+  final id = cloudAccount;
+  if (id == null) return null;
+  try {
+    var tab = web.window.sessionStorage.getItem('coahos.cloud.tab');
+    if (tab == null) {
+      tab = '${DateTime.now().microsecondsSinceEpoch}-${web.window.performance.now()}';
+      web.window.sessionStorage.setItem('coahos.cloud.tab', tab);
+    }
+    return 'coahos.cloud.draft.$id.$tab';
+  } catch (_) {
+    return null;
+  }
+}
+
+String? readCloudDraft() {
+  try {
+    final key = _draftKey();
+    return key == null ? null : web.window.localStorage.getItem(key);
+  } catch (_) {
+    return null;
+  }
+}
+
+bool writeCloudDraft(String text) {
+  try {
+    final key = _draftKey();
+    if (key == null) return false;
+    web.window.localStorage.setItem(key, text);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+void clearCloudDraft() {
+  try {
+    final key = _draftKey();
+    if (key != null) web.window.localStorage.removeItem(key);
+  } catch (_) {}
+}
+
+void openCloudAccount() => web.window.location.assign(_url('account'));
+void reloadCloud() => web.window.location.reload();
+
 String mediaUrl(String name) => _url('api/media/${Uri.encodeComponent(name)}');
 
 Future<Reply> send(String method, String path, {Uint8List? body, Map<String, String> headers = const {}}) async {
   try {
     final h = web.Headers();
     headers.forEach((k, v) => h.append(k, v));
+    final account = cloudAccount;
+    if (account != null && Uri.parse(_url(path)).origin == Uri.parse(web.document.baseURI).origin) {
+      h.set('x-coahos-account', account);
+    }
     final res = await web.window
         .fetch(
           _url(path).toJS,
@@ -33,7 +85,7 @@ Future<Reply> send(String method, String path, {Uint8List? body, Map<String, Str
           ),
         )
         .toDart;
-    if (res.status == 401) web.window.location.reload();
+    if (res.status == 401 && cloudAccount == null) web.window.location.reload();
     final buffer = await res.arrayBuffer().toDart;
     return Reply(res.status, buffer.toDart.asUint8List(), {
       'x-gymmane-rev': res.headers.get('x-gymmane-rev') ?? '',

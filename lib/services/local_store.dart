@@ -23,6 +23,8 @@ class Store {
   Map<String, dynamic> load() {
     final link = ServerLink.instance;
     var raw = link.available ? link.remoteText : null;
+    // Cloud accounts never inherit data from the old unsigned web preview.
+    if (link.cloud) return decodeState(raw);
     if (raw == null) {
       raw = _prefs?.getString(_key);
       if (link.available && raw != null && raw.isNotEmpty) link.push(raw);

@@ -12,6 +12,7 @@ import 'services/home_widget_bridge.dart';
 import 'services/nutrition_widgets.dart';
 import 'services/live_workout.dart';
 import 'services/local_store.dart';
+import 'services/server/server_link.dart';
 import 'services/media_store.dart';
 import 'services/app_icon.dart';
 import 'services/nfc_tags.dart';
@@ -50,6 +51,10 @@ Future<void> main() async {
   _onWatch = watch;
   fit.structuredRoutinePlayerEnabled = !watch;
   fit.loadFromStore();
+  if (ServerLink.instance.cloud) {
+    ServerLink.instance.beforeLeave(fit.flushPendingSave);
+    ServerLink.instance.start();
+  }
   NfcTags.load();
   fit.syncPhotoReminder();
   fit.syncMeasureReminder();

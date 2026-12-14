@@ -80,3 +80,6 @@ desktop.ini
 *.pfx
 *.aab
 /release-artifacts/
+
+/node_modules/
+/package-lock.json

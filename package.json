@@ -1,0 +1,14 @@
+{
+  "name": "coachos-unified-web",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "build": "bash scripts/build-cloud-web.sh"
+  },
+  "dependencies": {
+    "@vercel/blob": "2.9.0"
+  }
+}

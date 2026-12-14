@@ -1,0 +1,164 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "npm run build",
+  "installCommand": "npm install --no-audit --no-fund",
+  "outputDirectory": "build/web",
+  "regions": [
+    "fra1"
+  ],
+  "functions": {
+    "api/cloud.mjs": {
+      "maxDuration": 45,
+      "includeFiles": "cloud-mcp/runtime/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/mcp",
+      "destination": "/api/cloud?route=mcp"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/api/cloud?route=resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/mcp",
+      "destination": "/api/cloud?route=resource"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server",
+      "destination": "/api/cloud?route=metadata"
+    },
+    {
+      "source": "/oauth/authorize",
+      "destination": "/api/cloud?route=authorize"
+    },
+    {
+      "source": "/oauth/token",
+      "destination": "/api/cloud?route=token"
+    },
+    {
+      "source": "/oauth/revoke",
+      "destination": "/api/cloud?route=revoke"
+    },
+    {
+      "source": "/health",
+      "destination": "/api/cloud?route=health"
+    },
+    {
+      "source": "/account",
+      "destination": "/api/cloud?route=web/account"
+    },
+    {
+      "source": "/login",
+      "destination": "/api/cloud?route=web/login"
+    },
+    {
+      "source": "/signup",
+      "destination": "/api/cloud?route=web/signup"
+    },
+    {
+      "source": "/logout",
+      "destination": "/api/cloud?route=web/logout"
+    },
+    {
+      "source": "/api/cloud/session",
+      "destination": "/api/cloud?route=web/session"
+    },
+    {
+      "source": "/api/state",
+      "destination": "/api/cloud?route=web/state"
+    },
+    {
+      "source": "/api/rev",
+      "destination": "/api/cloud?route=web/rev"
+    },
+    {
+      "source": "/api/info",
+      "destination": "/api/cloud?route=web/info"
+    },
+    {
+      "source": "/api/sync/scan",
+      "destination": "/api/cloud?route=web/unsupported"
+    },
+    {
+      "source": "/api/sync/export",
+      "destination": "/api/cloud?route=web/unsupported"
+    },
+    {
+      "source": "/api/media/:path*",
+      "destination": "/api/cloud?route=web/unsupported"
+    },
+    {
+      "source": "/account/create",
+      "destination": "/api/cloud?route=account/create"
+    },
+    {
+      "source": "/account/status",
+      "destination": "/api/cloud?route=account/status"
+    },
+    {
+      "source": "/account/import",
+      "destination": "/api/cloud?route=account/import"
+    },
+    {
+      "source": "/account/export",
+      "destination": "/api/cloud?route=account/export"
+    },
+    {
+      "source": "/account/revoke",
+      "destination": "/api/cloud?route=account/revoke"
+    },
+    {
+      "source": "/account/delete",
+      "destination": "/api/cloud?route=account/delete"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "same-origin"
+        }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/index.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/cloud-bootstrap.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    }
+  ]
+}

@@ -236,6 +236,10 @@ abstract class FitCore extends ChangeNotifier {
     _saveDebounce = Timer(const Duration(milliseconds: 400), persistNow);
   }
 
+  void flushPendingSave() {
+    if (_saveDebounce != null) persistNow();
+  }
+
   void persistNow() {
     _dataRev++;
     _saveDebounce?.cancel();

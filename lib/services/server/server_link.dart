@@ -23,6 +23,28 @@ class ServerLink extends ChangeNotifier {
   void Function(String text, {required bool conflict, required bool fromPhone})? onRemote;
 
   bool get busy => _sending || _pending != null;
+  bool get cloud => kIsWeb && net.cloudAccount != null;
+  bool conflicted = false;
+  bool remoteAvailable = false;
+  bool authExpired = false;
+  bool draftSaved = true;
+  String? _recovery;
+  bool get hasRecovery => _recovery != null || _pending != null;
+
+  void openCloudAccount() => net.openCloudAccount();
+  void reloadCloud() => net.reloadCloud();
+  void beforeLeave(void Function() callback) => net.beforeLeave(callback);
+  void downloadRecovery() {
+    final text = _pending ?? _recovery;
+    if (text == null) return;
+    net.download('coahOS-unsynced-backup.json', Uint8List.fromList(utf8.encode(text)), 'application/json');
+  }
+
+  void _saveDraft(String text, int base) {
+    if (!cloud) return;
+    _recovery = text;
+    draftSaved = net.writeCloudDraft(jsonEncode({'rev': base, 'state': text}));
+  }
 
   static String? get person => kIsWeb ? net.personName : null;
 
@@ -36,6 +58,31 @@ class ServerLink extends ChangeNotifier {
       rev = int.tryParse(r.headers['x-gymmane-rev'] ?? '') ?? 0;
       remoteText = r.status == 204 ? null : utf8.decode(r.bytes ?? Uint8List(0));
     }
+    if (cloud) {
+      if (!available || remoteText == null) {
+        throw StateError('The signed-in cloud workspace is unavailable.');
+      }
+      final saved = net.readCloudDraft();
+      if (saved != null) {
+        try {
+          final draft = jsonDecode(saved) as Map<String, dynamic>;
+          final text = draft['state'] as String;
+          if (text == remoteText) {
+            net.clearCloudDraft();
+          } else if (draft['rev'] == rev) {
+            _pending = text;
+            _recovery = text;
+            remoteText = text;
+          } else {
+            // Never replace a newer cloud revision with an older draft.
+            _recovery = text;
+            conflicted = true;
+          }
+        } catch (_) {
+          // A corrupt recovery record is not silently uploaded.
+        }
+      }
+    }
   }
 
   void start() {
@@ -43,6 +90,9 @@ class ServerLink extends ChangeNotifier {
     _started = true;
     _poll = Timer.periodic(const Duration(seconds: 20), (_) => check());
     net.onPageVisible(check);
+    if (cloud && _pending != null && !_sending && !conflicted) {
+      unawaited(_drain());
+    }
   }
 
   @override
@@ -52,8 +102,13 @@ class ServerLink extends ChangeNotifier {
   }
 
   void push(String text) {
-    if (!available || text == remoteText) return;
+    if (!available || (text == remoteText && _pending == null)) return;
     _pending = text;
+    if (cloud) {
+      _saveDraft(text, rev);
+      notifyListeners();
+      if (conflicted || authExpired) return;
+    }
     if (!_sending) unawaited(_drain());
   }
 
@@ -81,7 +136,27 @@ class ServerLink extends ChangeNotifier {
           } catch (_) {}
           remoteText = text;
           savedAt = DateTime.now();
+          if (cloud) {
+            remoteAvailable = false;
+            if (_pending == null) {
+              _recovery = null;
+              net.clearCloudDraft();
+              draftSaved = true;
+            } else {
+              _saveDraft(_pending!, rev);
+            }
+            notifyListeners();
+          }
           continue;
+        }
+        if (cloud && (r.status == 409 || r.status == 401 || r.status == 403 || r.status == 400 || r.status == 413)) {
+          _pending ??= text;
+          _saveDraft(_pending!, rev);
+          authExpired = r.status == 401 || r.status == 403;
+          conflicted = !authExpired;
+          _setOnline(true);
+          notifyListeners();
+          break;
         }
         if (r.status == 409) {
           _setOnline(true);
@@ -91,11 +166,13 @@ class ServerLink extends ChangeNotifier {
         }
         _setOnline(false);
         _pending ??= text;
+        if (cloud) _saveDraft(_pending!, rev);
         await Future<void>.delayed(Duration(seconds: wait));
         wait = wait >= 30 ? 30 : wait * 2;
       }
     } finally {
       _sending = false;
+      if (cloud) notifyListeners();
     }
   }
 
@@ -103,13 +180,24 @@ class ServerLink extends ChangeNotifier {
     if (!available || busy) return;
     final r = await net.send('GET', 'api/rev');
     if (!r.ok) {
+      if (cloud && (r.status == 401 || r.status == 403 || r.status == 409)) {
+        authExpired = true;
+        notifyListeners();
+      }
       _setOnline(false);
       return;
     }
     _setOnline(true);
     try {
       final remote = (jsonDecode(utf8.decode(r.bytes!))['rev'] as num).toInt();
-      if (remote > rev) await _pull();
+      if (remote > rev) {
+        if (cloud) {
+          remoteAvailable = true;
+          notifyListeners();
+        } else {
+          await _pull();
+        }
+      }
     } catch (_) {}
   }
 

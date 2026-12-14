@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../l10n/l10n.dart';
 import '../state/fit_state.dart';
+import '../services/server/server_link.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/keyboard_guard.dart';
@@ -65,7 +66,9 @@ class _GymManeAppState extends State<GymManeApp> {
               textScaler: TextScaler.linear(system * fit.textFactor),
               disableAnimations: media.disableAnimations || fit.calmMotion,
             ),
-            child: kIsWeb ? _WebFrame(child: child!) : KeyboardGuard(child: _ButtonNavScrim(child: child!)),
+            child: kIsWeb
+                  ? _CloudFrame(child: _WebFrame(child: child!))
+                  : KeyboardGuard(child: _ButtonNavScrim(child: child!)),
           );
         },
         home: const AppShell(),
@@ -133,6 +136,73 @@ class _WebFrame extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CloudFrame extends StatelessWidget {
+  const _CloudFrame({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final link = ServerLink.instance;
+    if (!link.cloud) return child;
+    return AnimatedBuilder(
+      animation: link,
+      builder: (context, _) {
+        final status = link.authExpired
+            ? 'Sign in again • local draft kept'
+            : link.conflicted
+                ? 'Cloud conflict • export your local draft'
+                : link.remoteAvailable
+                    ? 'New cloud changes • reload to see them'
+                    : link.busy
+                        ? (link.online ? 'Saving to cloud…' : 'Offline • retrying')
+                        : 'Cloud workspace • saved';
+        final warning = link.conflicted || link.authExpired || !link.online || !link.draftSaved;
+        return Column(
+          children: [
+            Material(
+              color: warning ? Theme.of(context).colorScheme.errorContainer : Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 0,
+                    children: [
+                      Icon(warning ? Icons.cloud_off_outlined : Icons.cloud_done_outlined, size: 16),
+                      Text(link.draftSaved ? status : 'Local recovery unavailable • keep this tab open',
+                          style: Theme.of(context).textTheme.labelSmall),
+                      if (link.hasRecovery && (warning || link.busy))
+                        TextButton(onPressed: link.downloadRecovery, child: const Text('Export draft')),
+                      if (link.remoteAvailable || link.conflicted)
+                        TextButton(
+                          onPressed: () {
+                            fit.flushPendingSave();
+                            if (link.conflicted || !link.busy) link.reloadCloud();
+                          },
+                          child: const Text('Reload'),
+                        ),
+                      TextButton(
+                        onPressed: () {
+                          fit.flushPendingSave();
+                          if (!link.busy || link.conflicted || link.authExpired) link.openCloudAccount();
+                        },
+                        child: const Text('Account'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: child),
+          ],
+        );
+      },
     );
   }
 }

@@ -18,3 +18,10 @@ void onPageVisible(void Function() callback) {}
 void beforeLeave(void Function() callback) {}
 
 void download(String name, Uint8List bytes, String mime) {}
+
+String? get cloudAccount => null;
+String? readCloudDraft() => null;
+bool writeCloudDraft(String text) => false;
+void clearCloudDraft() {}
+void openCloudAccount() {}
+void reloadCloud() {}
