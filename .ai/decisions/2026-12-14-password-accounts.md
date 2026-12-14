@@ -1,0 +1,7 @@
+# 0.4.0 password accounts (2026-12-14)
+
+- Default registration and sign-in now use a case-insensitive ASCII username and password. Passwords are salted and hashed using Node's asynchronous scrypt. The private beta account registry and attempt limits use existing private Blob CAS.
+- Android keeps only a revocable 30-day device credential in the existing Keystore-backed vault. The previous account and sync baseline are retained on an in-place migration. Existing legacy account keys and grants remain usable for compatibility; no key is displayed to a new password account.
+- Browser login and manual ChatGPT MCP consent use the same credentials. Existing cookie authentication and OAuth client/resource, PKCE, origin and transaction checks stay intact. No public ChatGPT directory submission.
+- No configured email provider or verified email address: email-based recovery is not available. Use a password manager. Legacy keys remain valid; users must protect them. Existing local training and files remain on the device when signing out. Offline logout clears the local device token, and a server session that could not be revoked expires automatically.
+- The beta retains its existing signup capacity, private data isolation, CAS sync and local-first training. Public release must wait for backend and Android CI and a live synthetic account/legacy migration check. Device acceptance remains required.

@@ -241,3 +241,86 @@ test('native training sync is revision checked, leaves unrelated cloud data inta
   await f.store.write('users/'+account+'/state.json',{...prev.value,revision:4,state:{...out,live:{id:'active'}}},prev);
   const active=await write(4,training);assert.equal(active.status,409);assert.equal((await active.json()).error,'active_workout');
 });
+
+test('password accounts share phone, browser and OAuth identity without exposing legacy keys',async t=>{
+  const f=await fixture(t,true);
+  const credentials={username:'SyntheticAlice',password:'synthetic-passphrase-qa',label:'Synthetic Alice'};
+  const device=(path,method='GET',data,token)=>f.request(path,{method,headers:{'x-coahos-ui':'1',
+    ...(token?{authorization:'Device '+token}:{}),...(data!==undefined?{'content-type':'application/json'}:{})},
+    ...(data!==undefined?{body:JSON.stringify(data)}:{})});
+  const registered=await f.api('/account/register','POST',credentials);assert.equal(registered.status,201);
+  const a=await registered.json();assert.match(a.device_token,/^ds_/);assert.equal(a.account_key,undefined);
+  assert.equal((await f.api('/account/register','POST',{...credentials,username:'syntheticalice'})).status,409);
+  assert.equal((await f.api('/account/login','POST',{username:credentials.username,password:'synthetic-wrong-password'})).status,401);
+  const b=await (await f.api('/account/register','POST',{username:'SyntheticBob',password:'synthetic-bob-password'})).json();
+  assert.notEqual(a.account_id,b.account_id);
+  const training={routines:[{id:'empty',n:'Password account routine',ex:[]}],sessions:[],custom:[],savedPlans:[],customGear:[],bodyweight:[],weeklyPlan:{},planExtras:{},units:'kg'};
+  const saved=await device('/account/import','POST',{mode:'training_sync',expected_revision:1,training},a.device_token);assert.equal(saved.status,200);
+  assert.equal((await device('/account/import','POST',{mode:'training_sync',expected_revision:1,training},a.device_token)).status,409);
+  assert.equal((await device('/account/import','POST',{state:synthetic(),expected_revision:2,replace:true},a.device_token)).status,403);
+  const sa=await (await device('/account/status','GET',undefined,a.device_token)).json();
+  assert.equal(sa.account_id,a.account_id);assert.equal(sa.username,'syntheticalice');assert.equal(sa.routines,1);
+  assert.equal((await (await device('/account/status','GET',undefined,b.device_token)).json()).routines,0);
+  assert.equal((await f.tool('get_overview',{},a.device_token)).isError,true);
+  const registry=await f.store.read('auth/password-users.json');
+  assert.match(registry.value['u:syntheticalice'].salt,/^[a-f0-9]{32}$/);
+  assert.match(registry.value['u:syntheticalice'].verifier,/^[a-f0-9]{64}$/);
+  assert.ok(!JSON.stringify([...f.store.data.values()]).includes(credentials.password));
+  assert.ok(!JSON.stringify([...f.store.data.values()]).includes(a.device_token));
+  const login=await f.form('/login',{username:credentials.username,password:credentials.password},undefined,{origin,'sec-fetch-site':'same-origin'});
+  assert.equal(login.status,303);const cookie=login.headers.get('set-cookie').split(';')[0];
+  const webStatus=await (await f.request('/api/cloud/session',{headers:{cookie}})).json();assert.equal(webStatus.account_id,a.account_id);assert.equal(webStatus.revision,2);
+  const verifier=randomBytes(32).toString('base64url');
+  const q={response_type:'code',client_id:client,redirect_uri:callback,resource,scope:'training:read',state:'password-qa',code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'};
+  const consent=await f.request('/oauth/authorize?'+new URLSearchParams(q));assert.equal(consent.status,200);
+  const page=await consent.text();assert.match(page,/name="username"/);assert.match(page,/name="password"/);
+  const form={username:credentials.username,password:credentials.password,csrf:page.match(/name="csrf" value="([^"]+)"/)[1],transaction:page.match(/name="transaction" value="([^"]+)"/)[1],decision:'allow'};
+  const allowed=await f.form('/oauth/authorize',form,undefined,{origin,'sec-fetch-site':'same-origin'});
+  assert.equal(allowed.status,303);
+  const code=new URL(allowed.headers.get('location')).searchParams.get('code');
+  const exchanged=await f.form('/oauth/token',{client_id:client,resource,grant_type:'authorization_code',code,code_verifier:verifier,redirect_uri:callback});
+  assert.equal(exchanged.status,200);
+  const token=(await exchanged.json()).access_token;
+  assert.equal((await f.tool('list_routines',{},token)).structuredContent.routines[0].name,'Password account routine');
+  const renewed=await f.api('/account/login','POST',{username:credentials.username,password:credentials.password});
+  assert.equal(renewed.status,200);const second=(await renewed.json()).device_token;
+  assert.notEqual(second,a.device_token);
+  assert.equal((await device('/account/device-logout','POST',{},a.device_token)).status,200);
+  assert.equal((await device('/account/status','GET',undefined,a.device_token)).status,401);
+  assert.equal((await device('/account/status','GET',undefined,second)).status,200);
+  assert.notEqual((await f.tool('get_overview',{},token)).isError,true);
+  const removed=await f.form('/account/remove',{password:credentials.password,confirm:'DELETE'},cookie,{origin,'sec-fetch-site':'same-origin'});
+  assert.equal(removed.status,303);assert.equal((await device('/account/status','GET',undefined,second)).status,401);
+  assert.equal((await f.api('/account/login','POST',{username:credentials.username,password:credentials.password})).status,401);
+  assert.equal((await f.tool('get_overview',{},token)).isError,true);
+  assert.equal((await f.store.read('users/'+a.account_id+'/state.json')).value.deleted,true);
+  assert.equal((await f.store.read('auth/password-users.json')).value['u:syntheticalice'].verifier,undefined);
+});
+
+test('legacy account upgrade preserves original account, state, MCP grant and old client compatibility',async t=>{
+  const f=await fixture(t,true),legacy=await f.create('Legacy upgrade QA');
+  assert.equal((await f.api('/account/import','POST',{state:synthetic(),expected_revision:1},legacy)).status,200);
+  const before=await (await f.api('/account/status','GET',undefined,legacy)).json();
+  const oldToken=(await f.connect(legacy)).access_token;
+  const credentials={username:'legacy-upgrade',password:'synthetic-legacy-password'};
+  const upgraded=await f.api('/account/register','POST',credentials,legacy);
+  assert.equal(upgraded.status,201);const a=await upgraded.json();assert.equal(a.account_id,before.account_id);
+  assert.equal((await f.api('/account/register','POST',{username:'another-name',password:credentials.password},legacy)).status,409);
+  const read=await f.request('/account/export',{headers:{authorization:'Device '+a.device_token}});assert.equal(read.status,200);assert.equal(read.headers.get('x-coahos-revision'),'2');assert.deepEqual(await read.json(),synthetic());
+  assert.equal((await f.tool('list_routines',{},oldToken)).structuredContent.routines[0].name,'Test Strength');
+  assert.equal((await f.api('/account/status','GET',undefined,legacy)).status,200);
+  const again=await f.api('/account/login','POST',credentials);assert.equal(again.status,200);assert.equal((await again.json()).account_id,before.account_id);
+});
+
+test('password attempt throttling, session expiry, and invalid device tokens fail closed',async()=>{
+  let now=Date.now();const store=new MemoryStore(),auth=createAuth(store,{origin,secret:randomBytes(32).toString('hex'),web:true,clock:()=>now});
+  const a=await auth.registerPassword({username:'throttle-test',password:'synthetic-throttle-password'},'test');
+  const session=await auth.startDeviceSession(a);
+  for(let n=0;n<8;n++)await assert.rejects(auth.passwordAccount('throttle-test','synthetic-wrong-password'),e=>e.status===401);
+  await assert.rejects(auth.passwordAccount('throttle-test','synthetic-throttle-password'),e=>e.status===429);
+  now+=16*60000;assert.equal((await auth.passwordAccount('THROTTLE-TEST','synthetic-throttle-password')).id,a.id);
+  assert.equal((await auth.accountFromRequest({headers:{authorization:'Device '+session.device_token}})).id,a.id);
+  await assert.rejects(auth.accountFromRequest({headers:{authorization:'Device '+session.device_token.slice(0,-1)+'!'}}),e=>e.status===401);
+  now+=31*86400000;
+  await assert.rejects(auth.accountFromRequest({headers:{authorization:'Device '+session.device_token}}),e=>e.status===401);
+});

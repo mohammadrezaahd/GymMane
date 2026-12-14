@@ -50,6 +50,11 @@ jobs:
           flutter test test/coahos_release_test.dart test/active_routine_test.dart test/routine_log_test.dart test/routine_notation_test.dart test/routine_exercise_groups_test.dart test/backup_roundtrip_test.dart test/backup_complete_test.dart test/structured_routine_io_test.dart test/next_routine_plan_test.dart test/routine_progress_test.dart test/exercise_lookup_cache_test.dart test/github_updates_test.dart test/cloud_sync_test.dart
       - name: Existing regression suite (awards feature enabled for legacy tests)
         run: flutter test --dart-define=COAHOS_AWARDS_ENABLED=true
+      - name: Cloud MCP authentication and data isolation regression suite
+        working-directory: cloud-mcp
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
 
   build:
     name: Build unsigned universal APK and AAB
