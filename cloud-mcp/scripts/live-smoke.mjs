@@ -1,4 +1,5 @@
 import {randomBytes,createHash} from 'node:crypto';
+import {chromium} from 'playwright';
 const origin='https://coahos-mcp.vercel.app',resource=origin+'/mcp',callback='https://chatgpt.com/connector_platform_oauth_redirect';
 const verifier=randomBytes(32).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
 let keyA,keyB,at,bt,step='starting';
@@ -34,13 +35,50 @@ async function connect(key,scope,client='coahos-chatgpt'){
   check((await form('/oauth/token',exchange)).status===400,'code replay rejected');
   return credentials;
 }
+// This intentionally uses a real Chromium form navigation, not a Node
+// fetch redirect. Intercept the exact synthetic callback before it goes to
+// ChatGPT; exchange the captured code only against our own OAuth server.
+async function browserConnect(key){
+  const cid='https://chatgpt.com/oauth/client.json';
+  const state='browser-'+randomBytes(12).toString('hex');
+  const v=randomBytes(32).toString('base64url');
+  const q={response_type:'code',client_id:cid,redirect_uri:callback,resource,scope:'training:read',state,code_challenge:createHash('sha256').update(v).digest('base64url'),code_challenge_method:'S256'};
+  const browser=await chromium.launch({headless:true});
+  try{
+    const context=await browser.newContext();
+    const page=await context.newPage();
+    let captured=null,blocked=false;
+    page.on('console',m=>{if(m.text().includes('form-action'))blocked=true;});
+    // Intercept the redirected GET via CDP, including redirects of a form POST.
+    const cdp=await context.newCDPSession(page);
+    await cdp.send('Fetch.enable',{patterns:[{urlPattern:callback+'*',requestStage:'Request'}]});
+    cdp.on('Fetch.requestPaused',async event=>{
+      const u=new URL(event.request.url);
+      if(u.origin==='https://chatgpt.com'&&u.pathname==='/connector_platform_oauth_redirect'&&event.request.method==='GET'){
+        captured=u;
+        await cdp.send('Fetch.fulfillRequest',{requestId:event.requestId,responseCode:200,responseHeaders:[{name:'Content-Type',value:'text/plain'}],body:Buffer.from('Synthetic callback reached').toString('base64')});
+      }else await cdp.send('Fetch.failRequest',{requestId:event.requestId,errorReason:'BlockedByClient'});
+    });
+    const res=await page.goto(origin+'/oauth/authorize?'+new URLSearchParams(q),{waitUntil:'domcontentloaded'});
+    check(res?.status()===200,'Chromium consent page loaded');
+    const policies=(await res.headersArray()).filter(h=>h.name.toLowerCase()==='content-security-policy').map(h=>h.value);
+    check(policies.length>0&&policies.every(p=>!p.includes('form-action')||p.includes(callback)),'all browser CSP policies allow exact OAuth callback');
+    await page.getByLabel('Your coahOS account key').fill(key);
+    await page.getByRole('button',{name:'Authorize connection'}).click({noWaitAfter:true});
+    try{await page.waitForURL(u=>u.origin==='https://chatgpt.com'&&u.pathname==='/connector_platform_oauth_redirect',{timeout:15000,waitUntil:'domcontentloaded'});}catch{throw Error(blocked?'Chromium CSP blocked OAuth form redirect':'Chromium did not reach callback');}
+    check(!blocked&&!!captured&&captured.searchParams.get('state')===state&&captured.searchParams.get('iss')===origin,'real Chromium POST follows 303 to exact ChatGPT callback');
+    const r=await form('/oauth/token',{client_id:cid,grant_type:'authorization_code',code:captured.searchParams.get('code'),code_verifier:v,redirect_uri:callback,resource});
+    check(r.status===200,'browser-issued authorization code exchanged');
+    return await r.json();
+  }finally{await browser.close();}
+}
 try{
   step='version';let health;
   for(let i=0;i<30;i++){
-    try{const r=await call('/health');if(r.ok){health=await r.json();if(health.version==='0.1.3')break;}}catch{}
+    try{const r=await call('/health');if(r.ok){health=await r.json();if(health.version==='0.1.4')break;}}catch{}
     await new Promise(resolve=>setTimeout(resolve,3000));
   }
-  check(health?.version==='0.1.3'&&health.tools===27,'public production 0.1.3 health and native engine');
+  check(health?.version==='0.1.4'&&health.tools===27,'public production 0.1.4 health and native engine');
   const p=await call('/');check(p.status===200&&(await p.text()).includes('Create a cloud account'),'public dashboard');
   const md=await (await call('/.well-known/oauth-protected-resource/mcp')).json();check(md.resource===resource&&md.authorization_servers.includes(origin),'resource metadata');
   const om=await (await call('/.well-known/oauth-authorization-server')).json();check(om.issuer===origin&&om.code_challenge_methods_supported.includes('S256'),'authorization metadata');
@@ -66,8 +104,8 @@ try{
   const fresh=await r.json();check((await tool('get_overview',{},at)).isError===true,'rotated access credential invalidated');at=fresh.access_token;
   check((await tool('get_overview',{},at)).structuredContent.revision===4,'new access credential works');
   check((await form('/oauth/token',refresh)).status===400&&(await tool('get_overview',{},at)).isError===true,'refresh replay revokes grant');
-  step='CIMD';const c=await connect(keyA,'training:read','https://chatgpt.com/oauth/client.json');
-  check((await tool('get_overview',{},c.access_token)).structuredContent.revision===4,'ChatGPT CIMD client metadata and token exchange');
+  step='Chromium OAuth';const c=await browserConnect(keyA);
+  check((await tool('get_overview',{},c.access_token)).structuredContent.revision===4,'browser-issued ChatGPT CIMD credential reads exact account');
   step='revocation';check((await api('/account/revoke','POST',{},keyA)).status===200,'revoke all authorizations');
   check((await tool('get_overview',{},c.access_token)).isError===true,'revoked access denied on live deployment');
   step='deletion';check((await api('/account/delete','POST',{confirm:'DELETE'},keyA)).status===200,'synthetic cloud account removed');

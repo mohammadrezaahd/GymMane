@@ -18,10 +18,15 @@ concurrency:
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Verify live HTTPS and private data flows using synthetic accounts
+      - name: Install pinned Chromium test runner
+        working-directory: cloud-mcp
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify live HTTPS, browser OAuth and private data flows using synthetic accounts
         run: node cloud-mcp/scripts/live-smoke.mjs

@@ -40,6 +40,7 @@ async function fixture(t){
     const q={response_type:'code',client_id:client,redirect_uri:callback,resource,scope,state:'synthetic-state',code_challenge:challenge,code_challenge_method:'S256'};
     const a=await request('/oauth/authorize?'+new URLSearchParams(q),{headers:{origin:'https://chatgpt.com'}});assert.equal(a.status,200);
     assert.equal(a.headers.get('referrer-policy'),'same-origin');
+    assert.match(a.headers.get('content-security-policy'),/form-action 'self' https:\/\/chatgpt\.com\/connector_platform_oauth_redirect;/);
     assert.equal(a.headers.get('set-cookie'),null);
     const html=await a.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
     const transaction=html.match(/name="transaction" value="([^"]+)"/)[1];
@@ -81,6 +82,7 @@ test('native engine compiles and exposes all 27 original tools',async()=>{
 test('HTTP discovery, account key, import, isolation, native write, concurrent CAS, export, and revocation',async t=>{
   const f=await fixture(t);
   const health=await f.request('/health');assert.equal(health.status,200);assert.equal((await health.json()).tools,27);
+  assert.match(health.headers.get('content-security-policy'),/form-action 'self';/);
   const md=await (await f.request('/.well-known/oauth-protected-resource/mcp')).json();assert.equal(md.resource,resource);
   const authmd=await (await f.request('/.well-known/oauth-authorization-server')).json();assert.equal(authmd.issuer,origin);assert.deepEqual(authmd.code_challenge_methods_supported,['S256']);
   const list=await (await f.rpc('tools/list')).json();assert.equal(list.result.tools.length,27);

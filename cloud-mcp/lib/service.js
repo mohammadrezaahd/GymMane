@@ -90,7 +90,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
     if(msg.params!==undefined&&!plain(msg.params))return json(res,rpcError(id,-32602,'Invalid params.'));
     const p=msg.params??{};
     if(msg.method==='initialize')return json(res,rpc(id,{protocolVersion:PROTOCOLS.includes(p.protocolVersion)?p.protocolVersion:PROTOCOLS[0],
-      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.1.3'},
+      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.1.4'},
       instructions:'Use only the authorized account. Search exercises before creating. Read the current revision before writes and re-read on conflicts. Loads are in kg. Record only actual completed sets, never invent historical dates, times or weights. A write updates your cloud copy; the Android backup must be explicitly transferred until native sync is enabled.'}));
     if(msg.method==='ping')return json(res,rpc(id,{}));
     if(msg.method==='tools/list')return json(res,rpc(id,{tools}));
@@ -145,7 +145,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
         requireMethod(req,res,'GET');
         const native=await engine(null,['tools']);await store.read('limits/signup.json');
         if(!Array.isArray(native)||native.length!==tools.length)throw Error('Native health check failed');
-        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.1.3'});
+        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.1.4'});
       }
       if(route==='resource'||route==='metadata'){
         requireMethod(req,res,'GET');return json(res,route==='resource'?auth.protectedMetadata():auth.authorizationMetadata());
@@ -157,17 +157,25 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
           // Keep the authorization URL private on cross-origin navigation,
           // while preserving the Origin header for our own consent form.
           res.setHeader('referrer-policy','same-origin');
+          // Chromium enforces form-action on the entire POST -> 303 chain.
+          // Only the fixed, verified ChatGPT callback is permitted in addition
+          // to our own origin. All other API responses retain form-action self.
+          res.setHeader('content-security-policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; form-action 'self' https://chatgpt.com/connector_platform_oauth_redirect; frame-ancestors 'none'; base-uri 'none'");
+          console.info('coahos_oauth',{stage:'authorize_page'});
           res.setHeader('content-type','text/html; charset=utf-8');return res.end(consentPage(tx));
         }
         const form=await body(req,'form',16384);
         const redirect=await auth.consent(req,form);
+        console.info('coahos_oauth',{stage:'consent_redirect',decision:form.decision==='allow'?'allow':'deny'});
         res.setHeader('location',redirect);res.statusCode=303;return res.end();
       }
       if(route==='token'||route==='revoke'){
         requireMethod(req,res,'POST');
         const form=await body(req,'form',16384);
         if(route==='revoke'){await auth.revoke(form);return json(res,{});}
-        return json(res,await auth.exchange(form));
+        const credentials=await auth.exchange(form);
+        console.info('coahos_oauth',{stage:'token_issued',grant_type:form.grant_type==='authorization_code'?'authorization_code':'refresh_token'});
+        return json(res,credentials);
       }
       if(route==='mcp')return await runMcp(req,res);
       if(route==='account/create'){
@@ -217,7 +225,10 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
       }
       return text(res,'Not found',404);
     }catch(e){
-      if(e instanceof Fault)return json(res,{error:e.code,error_description:e.message},e.status);
+      if(e instanceof Fault){
+        if(route==='authorize'||route==='token')console.info('coahos_oauth',{stage:route,method:req.method==='GET'?'GET':'POST',status:e.status,error:e.code});
+        return json(res,{error:e.code,error_description:e.message},e.status);
+      }
       console.error('coahos_request_failed',{route:typeof route==='string'&&/^[a-z/]+$/.test(route)?route:'unknown'});
       return json(res,{error:'server_error',error_description:'The service could not complete this request. Re-read state before retrying.'},503);
     }
