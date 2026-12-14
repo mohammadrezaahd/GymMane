@@ -37,8 +37,10 @@ jobs:
         working-directory: server
         run: |
           dart pub get
-          dart analyze --no-fatal-infos
-          dart test --reporter expanded
+          dart analyze
+      - name: Server tests
+        working-directory: server
+        run: dart test --reporter expanded
       - name: Compile isolated self-host server
         working-directory: server
         run: dart compile exe bin/server.dart -o coahos-server${{ runner.os == 'Windows' && '.exe' || '' }}
