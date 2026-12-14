@@ -24,12 +24,20 @@ class CloudAccountPanel extends StatefulWidget {
 class _CloudAccountPanelState extends State<CloudAccountPanel> {
   final _name = TextEditingController();
   final _key = TextEditingController();
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
+  bool _register = false, _showPassword = false;
+  bool get _creating => _register && (!cloud.connected || cloud.legacyAccount);
   CloudSyncController get cloud => widget.controller ?? PhoneCloud.instance.controller;
 
   @override
   void dispose() {
     _name.dispose();
     _key.dispose();
+    _username.dispose();
+    _password.dispose();
+    _confirmPassword.dispose();
     super.dispose();
   }
 
@@ -61,40 +69,94 @@ class _CloudAccountPanelState extends State<CloudAccountPanel> {
     }
   }
 
-  Future<void> _create() async {
-    final key = await cloud.createAccount(_name.text);
-    if (!mounted || key == null) return;
-    _name.clear();
-    await showDialog<void>(
-      context: context, barrierDismissible: false,
-      builder: (dialog) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          title: Text(tr('Save your account key', 'کلید حساب را ذخیره کنید')),
-          content: SingleChildScrollView(child: Column(
-            mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tr('This is your only recovery credential. Store it privately in a password manager. Never paste it into ChatGPT.',
-                  'این کلید تنها راه بازیابی حساب است. آن را در مدیر رمز عبور نگه دارید و هرگز داخل چت ChatGPT وارد نکنید.')),
-              const SizedBox(height: 16),
-              SelectableText(key, textDirection: TextDirection.ltr),
-              TextButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: key));
-                  _notice(tr('Key copied. Store it privately.', 'کلید کپی شد؛ آن را محرمانه نگه دارید.'));
-                },
-                icon: const Icon(Icons.copy), label: Text(tr('Copy key', 'کپی کلید')),
-              ),
-            ],
-          )),
-          actions: [
-            FilledButton(onPressed: () => Navigator.of(dialog).pop(),
-                child: Text(tr('I saved my key', 'کلید را ذخیره کردم'))),
-          ],
-        ),
-      ),
-    );
+  Future<void> _submitCredentials() async {
+    final username = _username.text.trim(), password = _password.text;
+    final creating = _creating;
+    if (!RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$').hasMatch(username)) {
+      _notice(tr('Choose a username of 3–32 letters or numbers.', 'نام کاربری باید ۳ تا ۳۲ حرف یا عدد لاتین باشد.'));
+      return;
+    }
+    if (password.runes.length < 12 || (creating && password != _confirmPassword.text)) {
+      _notice(creating ? tr('Use at least 12 characters and confirm your password.', 'رمز عبور حداقل ۱۲ کاراکتر باشد و تکرار آن یکسان باشد.') :
+          tr('Enter your password.', 'رمز عبور خود را وارد کنید.'));
+      return;
+    }
+    if (creating) {
+      await cloud.registerWithPassword(username, password, label: _name.text);
+    } else {
+      await cloud.signInWithPassword(username, password);
+    }
+    if (!mounted) return;
+    if (cloud.connected && !cloud.legacyAccount && !cloud.authFailed && cloud.error == null) {
+      TextInput.finishAutofillContext(shouldSave: true);
+      _name.clear();
+      setState(() { _register = false; _showPassword = false; });
+    }
+    _password.clear();
+    _confirmPassword.clear();
   }
+
+  Widget _credentials(BuildContext context, bool busy) => _panel(
+    context,
+    cloud.legacyAccount ? tr('Upgrade your existing account', 'ارتقای حساب فعلی') :
+        cloud.authFailed && cloud.connected ? tr('Sign in again', 'ورود مجدد') :
+        tr('Your account', 'حساب کاربری'),
+    [
+      if (cloud.legacyAccount)
+        Text(tr('Keep your existing data and ChatGPT connection. Set a username and password once, or sign in if you already upgraded on the web.',
+            'اطلاعات و اتصال ChatGPT شما حفظ می‌شود. یک بار نام کاربری و رمز عبور تعیین کنید، یا اگر در وب ارتقا داده‌اید وارد شوید.')),
+      if (!cloud.connected || cloud.legacyAccount)
+        Padding(padding: const EdgeInsets.symmetric(vertical: 12),
+          child: SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, label: Text(tr('Sign in', 'ورود'))),
+              ButtonSegment(value: true, label: Text(cloud.legacyAccount ? tr('Set username', 'تعیین نام کاربری') : tr('Register', 'ثبت‌نام'))),
+            ],
+            selected: {_creating},
+            onSelectionChanged: busy ? null : (values) => setState(() {
+              _register = values.single; _password.clear(); _confirmPassword.clear();
+            }),
+          )),
+      AutofillGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (_creating && !cloud.legacyAccount)
+          TextField(controller: _name, enabled: !busy, maxLength: 80,
+              autofillHints: const [AutofillHints.nickname],
+              decoration: InputDecoration(labelText: tr('Display name (optional)', 'نام نمایشی (اختیاری)'))),
+        TextField(controller: _username, enabled: !busy, maxLength: 32,
+            autocorrect: false, enableSuggestions: false, textDirection: TextDirection.ltr,
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.username],
+            decoration: InputDecoration(labelText: tr('Username', 'نام کاربری'))),
+        const SizedBox(height: 8),
+        TextField(controller: _password, enabled: !busy, obscureText: !_showPassword,
+            autocorrect: false, enableSuggestions: false,
+            textDirection: TextDirection.ltr,
+            autofillHints: [_creating ? AutofillHints.newPassword : AutofillHints.password],
+            decoration: InputDecoration(
+              labelText: tr('Password', 'رمز عبور'),
+              suffixIcon: IconButton(
+                tooltip: _showPassword ? tr('Hide password', 'پنهان کردن رمز') : tr('Show password', 'نمایش رمز'),
+                onPressed: busy ? null : () => setState(() => _showPassword = !_showPassword),
+                icon: Icon(_showPassword ? Icons.visibility_off : Icons.visibility),
+              ),
+            )),
+        if (_creating) ...[
+          const SizedBox(height: 12),
+          TextField(controller: _confirmPassword, enabled: !busy, obscureText: !_showPassword,
+              autocorrect: false, enableSuggestions: false, textDirection: TextDirection.ltr,
+              autofillHints: const [AutofillHints.newPassword],
+              decoration: InputDecoration(labelText: tr('Confirm password', 'تکرار رمز عبور'))),
+          const SizedBox(height: 8),
+          Text(tr('At least 12 characters. Save your password in a password manager; email recovery is not available yet.',
+              'حداقل ۱۲ کاراکتر. رمز عبور را در مدیر رمز عبور نگه دارید؛ بازیابی با ایمیل فعلاً فعال نیست.'),
+              style: Theme.of(context).textTheme.bodySmall),
+        ],
+        const SizedBox(height: 16),
+        FilledButton(onPressed: busy ? null : _submitCredentials,
+            child: Text(_creating ? (cloud.legacyAccount ? tr('Upgrade account', 'ارتقای حساب') : tr('Create account', 'ساخت حساب')) : tr('Sign in', 'ورود'))),
+      ])),
+    ], icon: Icons.lock_outline,
+  );
 
   Future<void> _resolve(CloudReview review, CloudChoice choice) async {
     final phone = choice == CloudChoice.phone;
@@ -184,30 +246,33 @@ class _CloudAccountPanelState extends State<CloudAccountPanel> {
             Text(cloud.error!, style: TextStyle(color: colors.error)),
           ],
         ], icon: Icons.cloud_outlined),
+        if (!cloud.connected || cloud.legacyAccount || cloud.authFailed)
+          _credentials(context, busy),
         if (!cloud.connected) ...[
-          _panel(context, tr('Create account', 'ساخت حساب'), [
-            TextField(controller: _name, enabled: !busy, maxLength: 80,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(labelText: tr('Display name', 'نام نمایشی'))),
-            FilledButton(onPressed: busy ? null : _create, child: Text(tr('Create account', 'ساخت حساب'))),
-          ], icon: Icons.person_add_alt_1_outlined),
-          _panel(context, tr('Sign in', 'ورود'), [
-            TextField(controller: _key, enabled: !busy, obscureText: true,
-                autocorrect: false, enableSuggestions: false, maxLength: 46,
-                textDirection: TextDirection.ltr,
-                decoration: InputDecoration(labelText: tr('Account key', 'کلید حساب'))),
-            OutlinedButton(onPressed: busy ? null : () async {
-              final key = _key.text; _key.clear(); await cloud.signIn(key);
-            }, child: Text(tr('Sign in', 'ورود'))),
-            if (cloud.error != null)
-              TextButton(onPressed: busy ? null : () async {
-                if (await _confirm(tr('Clear saved connection?', 'اتصال ذخیره‌شده پاک شود؟'),
-                    tr('Local training data stays on this device.', 'اطلاعات تمرینی روی گوشی باقی می‌ماند.'),
-                    tr('Clear connection', 'پاک کردن اتصال'))) await cloud.disconnect();
-              }, child: Text(tr('Clear saved connection', 'پاک کردن اتصال ذخیره‌شده'))),
-          ], icon: Icons.lock_outline),
+          Card(child: ExpansionTile(
+            title: Text(tr('Existing 0.3.0 account?', 'حساب نسخه ۰.۳.۰ دارید؟')),
+            subtitle: Text(tr('Use the old key once to upgrade.', 'فقط یک بار با کلید قبلی وارد شوید.')),
+            childrenPadding: const EdgeInsets.all(16),
+            children: [
+              TextField(controller: _key, enabled: !busy, obscureText: true,
+                  autocorrect: false, enableSuggestions: false, maxLength: 46,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(labelText: tr('Legacy account key', 'کلید حساب قبلی'))),
+              OutlinedButton(onPressed: busy ? null : () async {
+                final key = _key.text; _key.clear(); await cloud.signIn(key);
+                if (mounted && cloud.legacyAccount) setState(() => _register = true);
+              }, child: Text(tr('Use existing account', 'استفاده از حساب قبلی'))),
+              if (cloud.error != null)
+                TextButton(onPressed: busy ? null : () async {
+                  if (await _confirm(tr('Clear saved connection?', 'اتصال ذخیره‌شده پاک شود؟'),
+                      tr('Local training data stays on this device.', 'اطلاعات تمرینی روی گوشی باقی می‌ماند.'),
+                      tr('Clear connection', 'پاک کردن اتصال'))) await cloud.disconnect();
+                }, child: Text(tr('Clear saved connection', 'پاک کردن اتصال ذخیره‌شده'))),
+            ],
+          )),
         ] else ...[
           _panel(context, cloud.label ?? tr('Signed in', 'وارد شده'), [
+            if (cloud.username != null) Text(tr('Username: ${cloud.username}', 'نام کاربری: ${cloud.username}')),
             Text(tr('Cloud revision: ${cloud.revision ?? "—"}', 'نسخه اطلاعات Cloud: ${cloud.revision ?? "—"}')),
             const SizedBox(height: 8),
             Text(cloud.enabled ? tr('Automatic sync enabled', 'همگام‌سازی خودکار فعال است') : tr('Automatic sync paused', 'همگام‌سازی خودکار غیرفعال است')),
@@ -242,8 +307,8 @@ class _CloudAccountPanelState extends State<CloudAccountPanel> {
               ? tr('Refresh account to check active grants.', 'برای مشاهده دسترسی‌ها وضعیت حساب را به‌روزرسانی کنید.')
               : tr('${cloud.grants} active authorization(s)', '${cloud.grants} دسترسی فعال')),
           const SizedBox(height: 8),
-          Text(tr('Add CoachOS as a custom MCP app in ChatGPT using OAuth / CIMD. Authorize the same account. ChatGPT can use saved cloud data even when the phone app is closed.',
-              'CoachOS را با OAuth / CIMD به‌عنوان MCP سفارشی در ChatGPT اضافه کنید و همان حساب را تأیید کنید. ChatGPT حتی با بسته بودن برنامه به داده‌های ذخیره‌شده ابری دسترسی دارد.')),
+          Text(tr('Add coahOS as a custom MCP app in ChatGPT using OAuth / CIMD. Sign in with your coahOS username and password on the consent page. ChatGPT can use your saved cloud training data even when the phone app is closed.',
+              'coahOS را با OAuth / CIMD به‌عنوان MCP سفارشی در ChatGPT اضافه کنید و در صفحه تأیید دسترسی با نام کاربری و رمز عبور coahOS وارد شوید. ChatGPT حتی با بسته بودن برنامه به اطلاعات تمرینی ابری دسترسی دارد.')),
           const SizedBox(height: 10),
           const SelectableText(cloudMcpUrl, textDirection: TextDirection.ltr),
           OutlinedButton.icon(

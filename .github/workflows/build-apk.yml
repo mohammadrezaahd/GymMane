@@ -2,7 +2,7 @@ name: coahOS Android release candidate
 
 on:
   push:
-    branches: ['release/coahos-android', 'feature/coachos-android-cloud']
+    branches: ['release/coahos-android', 'feature/coachos-android-cloud', 'feature/coahos-password-accounts']
   workflow_dispatch:
     inputs:
       tag:
