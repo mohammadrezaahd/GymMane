@@ -223,3 +223,21 @@ test('signed-in web OAuth consent is bound to the displayed account',async()=>{
   const result=await auth.exchange({client_id:client,resource,grant_type:'authorization_code',code:redirect.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback});
   assert.equal((await auth.principal({headers:{authorization:'Bearer '+result.access_token}})).id,a.account_id);
 });
+
+test('native training sync is revision checked, leaves unrelated cloud data intact, accepts empty routines, and blocks active workouts',async t=>{
+  const f=await fixture(t,true),key=await f.create('Android synthetic QA');
+  const initial={...synthetic(),nutrition:{private:'keep'},notes:[{n:'keep'}]};
+  assert.equal((await f.api('/account/import','POST',{state:initial,expected_revision:1},key)).status,200);
+  const training={routines:[{id:'empty',n:'Empty routine',ex:[]}],sessions:[],custom:[],savedPlans:[],customGear:[],bodyweight:[],weeklyPlan:{},planExtras:{},units:'kg'};
+  const write=(rev,data)=>f.api('/account/import','POST',{mode:'training_sync',expected_revision:rev,training:data},key);
+  assert.equal((await write(1,training)).status,409);
+  assert.equal((await write(2,{...training,notes:[]})).status,400);
+  assert.equal((await write(2,training)).status,200);
+  const out=await (await f.api('/account/export','GET',undefined,key)).json();
+  assert.deepEqual(out.notes,initial.notes);assert.deepEqual(out.nutrition,initial.nutrition);
+  assert.equal(out.routines[0].n,'Empty routine');
+  const account=(await (await f.api('/account/status','GET',undefined,key)).json()).account_id;
+  const prev=await f.store.read('users/'+account+'/state.json');
+  await f.store.write('users/'+account+'/state.json',{...prev.value,revision:4,state:{...out,live:{id:'active'}}},prev);
+  const active=await write(4,training);assert.equal(active.status,409);assert.equal((await active.json()).error,'active_workout');
+});
