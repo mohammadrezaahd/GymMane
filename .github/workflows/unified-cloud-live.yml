@@ -1,0 +1,28 @@
+name: Unified cloud web live verification
+on:
+  push:
+    branches:
+      - feature/coachos-unified-cloud
+    paths:
+      - .github/workflows/unified-cloud-live.yml
+      - cloud-mcp/scripts/unified-live.mjs
+permissions:
+  contents: read
+concurrency:
+  group: unified-cloud-live
+  cancel-in-progress: false
+jobs:
+  live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned Chromium
+        working-directory: cloud-mcp
+        run: |
+          npm install --no-save --package-lock=false --no-audit --no-fund playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Verify live unified cloud with synthetic data
+        run: node cloud-mcp/scripts/unified-live.mjs

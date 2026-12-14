@@ -147,7 +147,8 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
       // Never permit null origins for account, token or MCP calls.
       const browserConsent=route==='authorize'&&req.method==='POST';
       const fetchSite=req.headers['sec-fetch-site'];
-      const privateSameOriginForm=browserConsent&&requestOrigin==='null'&&fetchSite==='same-origin';
+      const webForm=web&&req.method==='POST'&&['web/login','web/signup','web/logout'].includes(route);
+      const privateSameOriginForm=(browserConsent||webForm)&&requestOrigin==='null'&&fetchSite==='same-origin';
       const chatgptMcp=route==='mcp'&&requestOrigin==='https://chatgpt.com';
       if(browserConsent&&fetchSite&&fetchSite!=='same-origin')bad('Forbidden origin.',403);
       if(requestOrigin && requestOrigin!==origin && !privateSameOriginForm && !chatgptMcp && !isAuthorizationPage && !isPublicRead){
@@ -155,7 +156,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
       }
       if(web&&typeof route==='string'&&route.startsWith('web/')){
         const readOnly=req.method==='GET'||req.method==='HEAD';
-        if(!readOnly&&(requestOrigin!==origin||(fetchSite&&fetchSite!=='same-origin')))bad('Forbidden web origin.',403);
+        if(!readOnly&&((requestOrigin!==origin&&!privateSameOriginForm)||(fetchSite&&fetchSite!=='same-origin')))bad('Forbidden web origin.',403);
         if(route==='web/login'||route==='web/signup'){
           requireMethod(req,res,'GET','POST');
           if(req.method==='GET')return go('/account');

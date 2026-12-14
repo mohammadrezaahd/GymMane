@@ -22,6 +22,7 @@ class GymManeApp extends StatefulWidget {
 }
 
 class _GymManeAppState extends State<GymManeApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
   var _look = (fit.themeMode, fit.locale, fit.themePref == 'amoled', fit.textSize, fit.calmMotion);
 
   @override
@@ -45,6 +46,7 @@ class _GymManeAppState extends State<GymManeApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
         title: 'coahOS',
+        navigatorKey: _navigatorKey,
         debugShowCheckedModeBanner: false,
         scrollBehavior: kIsWeb ? const _WebScroll() : null,
         theme: AppTheme.light,
@@ -67,7 +69,7 @@ class _GymManeAppState extends State<GymManeApp> {
               disableAnimations: media.disableAnimations || fit.calmMotion,
             ),
             child: kIsWeb
-                  ? _CloudFrame(child: _WebFrame(child: child!))
+                  ? _CloudFrame(navigatorKey: _navigatorKey, child: _WebFrame(child: child!))
                   : KeyboardGuard(child: _ButtonNavScrim(child: child!)),
           );
         },
@@ -141,7 +143,8 @@ class _WebFrame extends StatelessWidget {
 }
 
 class _CloudFrame extends StatelessWidget {
-  const _CloudFrame({required this.child});
+  const _CloudFrame({required this.navigatorKey, required this.child});
+  final GlobalKey<NavigatorState> navigatorKey;
   final Widget child;
 
   @override
@@ -190,8 +193,10 @@ class _CloudFrame extends StatelessWidget {
                       if (link.conflicted)
                         TextButton(
                           onPressed: () async {
+                            final dialogContext = navigatorKey.currentContext;
+                            if (dialogContext == null) return;
                             final discard = await showDialog<bool>(
-                              context: context,
+                              context: dialogContext,
                               builder: (context) => AlertDialog(
                                 title: const Text('Discard local draft?'),
                                 content: const Text('Export the draft first if you need these unsaved changes. This reloads the newer cloud copy.'),
