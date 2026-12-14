@@ -191,7 +191,11 @@ class CloudSyncController extends ChangeNotifier {
   Future<void> _baseline(CloudBinding binding, String localHash, String remoteHash, int rev) async {
     final next = CloudBinding(binding.key, binding.id, account?.label ?? binding.label,
         CloudBaseline(localHash, remoteHash, rev));
-    await vault.write(next.toJson());
+    final previous = binding.baseline;
+    if (previous?.local != localHash || previous?.remote != remoteHash ||
+        previous?.revision != rev || binding.label != next.label) {
+      await vault.write(next.toJson());
+    }
     _binding = next;
     review = null;
     lastSync = DateTime.now();
