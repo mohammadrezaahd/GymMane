@@ -90,7 +90,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
     if(msg.params!==undefined&&!plain(msg.params))return json(res,rpcError(id,-32602,'Invalid params.'));
     const p=msg.params??{};
     if(msg.method==='initialize')return json(res,rpc(id,{protocolVersion:PROTOCOLS.includes(p.protocolVersion)?p.protocolVersion:PROTOCOLS[0],
-      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.1.1'},
+      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.1.2'},
       instructions:'Use only the authorized account. Search exercises before creating. Read the current revision before writes and re-read on conflicts. Loads are in kg. Record only actual completed sets, never invent historical dates, times or weights. A write updates your cloud copy; the Android backup must be explicitly transferred until native sync is enabled.'}));
     if(msg.method==='ping')return json(res,rpc(id,{}));
     if(msg.method==='tools/list')return json(res,rpc(id,{tools}));
@@ -127,12 +127,25 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
     try{
       const parsed=urlQuery(req,origin);route=parsed.route;const q=parsed.query;
       const requestOrigin=req.headers.origin;
-      if(requestOrigin && requestOrigin!==origin && !(route==='mcp'&&requestOrigin==='https://chatgpt.com'))bad('Forbidden origin.',403);
+      const isAuthorizationPage=route==='authorize'&&req.method==='GET';
+      const isPublicRead=req.method==='GET'&&(route==='resource'||route==='metadata'||route==='health');
+      // no-referrer can serialize a same-origin HTML form POST's Origin as null.
+      // Permit that case ONLY on consent, with same-origin Fetch Metadata and the
+      // existing signed HttpOnly transaction cookie + matching CSRF nonce.
+      // Never permit null origins for account, token or MCP calls.
+      const browserConsent=route==='authorize'&&req.method==='POST';
+      const fetchSite=req.headers['sec-fetch-site'];
+      const privateSameOriginForm=browserConsent&&requestOrigin==='null'&&fetchSite==='same-origin';
+      const chatgptMcp=route==='mcp'&&requestOrigin==='https://chatgpt.com';
+      if(browserConsent&&fetchSite&&fetchSite!=='same-origin')bad('Forbidden origin.',403);
+      if(requestOrigin && requestOrigin!==origin && !privateSameOriginForm && !chatgptMcp && !isAuthorizationPage && !isPublicRead){
+        bad('Forbidden origin.',403);
+      }
       if(route==='health'){
         requireMethod(req,res,'GET');
         const native=await engine(null,['tools']);await store.read('limits/signup.json');
         if(!Array.isArray(native)||native.length!==tools.length)throw Error('Native health check failed');
-        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.1.1'});
+        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.1.2'});
       }
       if(route==='resource'||route==='metadata'){
         requireMethod(req,res,'GET');return json(res,route==='resource'?auth.protectedMetadata():auth.authorizationMetadata());
@@ -140,7 +153,11 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
       if(route==='authorize'){
         requireMethod(req,res,'GET','POST');
         if(req.method==='GET'){
-          const tx=await auth.begin(q);res.setHeader('set-cookie',tx.cookie);res.setHeader('content-type','text/html; charset=utf-8');return res.end(consentPage(tx));
+          const tx=await auth.begin(q);
+          // Keep the authorization URL private on cross-origin navigation,
+          // while preserving the Origin header for our own consent form.
+          res.setHeader('referrer-policy','same-origin');
+          res.setHeader('set-cookie',tx.cookie);res.setHeader('content-type','text/html; charset=utf-8');return res.end(consentPage(tx));
         }
         const form=await body(req,'form',16384);
         const redirect=await auth.consent(req,form);res.setHeader('set-cookie',auth.clearCookie);

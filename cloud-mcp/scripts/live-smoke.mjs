@@ -5,7 +5,7 @@ let keyA,keyB,at,bt,step='starting';
 function check(ok,label){if(!ok)throw Error(label);console.log('PASS '+label);}
 const call=(path,options={})=>fetch(origin+path,{redirect:'manual',signal:AbortSignal.timeout(25000),...options});
 const api=(path,method='GET',data,key)=>call(path,{method,headers:{'x-coahos-ui':'1',...(key?{authorization:'Account '+key}:{}),...(data!==undefined?{'content-type':'application/json'}:{})},...(data!==undefined?{body:JSON.stringify(data)}:{})});
-const form=(path,values,cookie)=>call(path,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',...(cookie?{cookie}:{})},body:new URLSearchParams(values)});
+const form=(path,values,cookie,headers={})=>call(path,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',...(cookie?{cookie}:{}),...headers},body:new URLSearchParams(values)});
 const rpc=(method,params={},token)=>call('/mcp',{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
 async function tool(name,args={},token){let r=await rpc('tools/call',{name,arguments:args},token);if(r.status!==200)throw Error('tool '+name+' HTTP '+r.status);return (await r.json()).result;}
 async function account(label){const r=await api('/account/create','POST',{label});if(r.status!==201)throw Error('Account creation HTTP '+r.status);return (await r.json()).account_key;}
@@ -14,7 +14,10 @@ async function connect(key,scope,client='coahos-chatgpt'){
   const a=await call('/oauth/authorize?'+new URLSearchParams(q));if(a.status!==200)throw Error('Authorize HTTP '+a.status+' client '+client);
   const cookie=a.headers.get('set-cookie').split(';')[0],html=await a.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)?.[1];
   if(!csrf)throw Error('CSRF token missing');
-  const c=await form('/oauth/authorize',{account_key:key,csrf,decision:'allow'},cookie);
+  const values={account_key:key,csrf,decision:'allow'};
+  check((await form('/oauth/authorize',values,cookie,{origin:'null','sec-fetch-site':'cross-site'})).status===403,'cross-site null origin rejected');
+  check((await form('/oauth/authorize',values,undefined,{origin:'null','sec-fetch-site':'same-origin'})).status===400,'null origin without consent cookie rejected');
+  const c=await form('/oauth/authorize',values,cookie,{origin:'null','sec-fetch-site':'same-origin'});
   if(c.status!==303)throw Error('Consent HTTP '+c.status);
   const target=new URL(c.headers.get('location'));
   check(target.origin==='https://chatgpt.com'&&target.searchParams.get('iss')===origin&&target.searchParams.get('state')===q.state,'OAuth exact redirect and issuer');
@@ -30,10 +33,10 @@ async function connect(key,scope,client='coahos-chatgpt'){
 try{
   step='version';let health;
   for(let i=0;i<30;i++){
-    try{const r=await call('/health');if(r.ok){health=await r.json();if(health.version==='0.1.1')break;}}catch{}
+    try{const r=await call('/health');if(r.ok){health=await r.json();if(health.version==='0.1.2')break;}}catch{}
     await new Promise(resolve=>setTimeout(resolve,3000));
   }
-  check(health?.version==='0.1.1'&&health.tools===27,'public production 0.1.1 health and native engine');
+  check(health?.version==='0.1.2'&&health.tools===27,'public production 0.1.2 health and native engine');
   const p=await call('/');check(p.status===200&&(await p.text()).includes('Create a cloud account'),'public dashboard');
   const md=await (await call('/.well-known/oauth-protected-resource/mcp')).json();check(md.resource===resource&&md.authorization_servers.includes(origin),'resource metadata');
   const om=await (await call('/.well-known/oauth-authorization-server')).json();check(om.issuer===origin&&om.code_challenge_methods_supported.includes('S256'),'authorization metadata');

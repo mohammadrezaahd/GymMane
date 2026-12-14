@@ -34,17 +34,29 @@ async function fixture(t){
     const r=await rpc('tools/call',{name,arguments:args},token);assert.equal(r.status,200);return (await r.json()).result;
   };
   const create=async label=>{const r=await api('/account/create','POST',{label});assert.equal(r.status,201);return (await r.json()).account_key;};
-  const form=(path,values,cookie)=>request(path,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',...(cookie?{cookie}:{})},body:new URLSearchParams(values)});
-  async function code(key,scope='training:read training:write'){
+  const form=(path,values,cookie,headers={})=>request(path,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',...(cookie?{cookie}:{}),...headers},body:new URLSearchParams(values)});
+  async function code(key,scope='training:read training:write',browserOrigin=origin){
     const verifier=randomBytes(32).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
     const q={response_type:'code',client_id:client,redirect_uri:callback,resource,scope,state:'synthetic-state',code_challenge:challenge,code_challenge_method:'S256'};
-    const a=await request('/oauth/authorize?'+new URLSearchParams(q));assert.equal(a.status,200);
+    const a=await request('/oauth/authorize?'+new URLSearchParams(q),{headers:{origin:'https://chatgpt.com'}});assert.equal(a.status,200);
+    assert.equal(a.headers.get('referrer-policy'),'same-origin');
     const cookie=a.headers.get('set-cookie').split(';')[0],html=await a.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
-    const c=await form('/oauth/authorize',{account_key:key,csrf,decision:'allow'},cookie);
+    const values={account_key:key,csrf,decision:'allow'};
+    const forbidden=await form('/oauth/authorize',values,cookie,{origin:'https://evil.invalid','sec-fetch-site':'cross-site'});
+    assert.equal(forbidden.status,403);
+    const nullCross=await form('/oauth/authorize',values,cookie,{origin:'null','sec-fetch-site':'cross-site'});
+    assert.equal(nullCross.status,403);
+    const nullUnverified=await form('/oauth/authorize',values,cookie,{origin:'null'});
+    assert.equal(nullUnverified.status,403);
+    const noCookie=await form('/oauth/authorize',values,undefined,{origin:'null','sec-fetch-site':'same-origin'});
+    assert.equal(noCookie.status,400);
+    const wrongCsrf=await form('/oauth/authorize',{...values,csrf:'incorrect'},cookie,{origin:'null','sec-fetch-site':'same-origin'});
+    assert.equal(wrongCsrf.status,400);
+    const c=await form('/oauth/authorize',values,cookie,{origin:browserOrigin,'sec-fetch-site':'same-origin'});
     assert.equal(c.status,303);const target=new URL(c.headers.get('location'));assert.equal(target.origin,'https://chatgpt.com');assert.equal(target.searchParams.get('iss'),origin);assert.equal(target.searchParams.get('state'),'synthetic-state');
     return {client_id:client,grant_type:'authorization_code',code:target.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback,resource};
   }
-  const connect=async(key,scope)=>{const f=await code(key,scope);const r=await form('/oauth/token',f);assert.equal(r.status,200);return r.json();};
+  const connect=async(key,scope,browserOrigin)=>{const f=await code(key,scope,browserOrigin);const r=await form('/oauth/token',f);assert.equal(r.status,200);return r.json();};
   return {store,request,api,rpc,tool,create,form,code,connect};
 }
 
@@ -68,7 +80,7 @@ test('HTTP discovery, account key, import, isolation, native write, concurrent C
   assert.equal((await f.api('/account/import','POST',{state:synthetic(),expected_revision:1},a)).status,200);
   const status=await (await f.api('/account/status','GET',undefined,a)).json();assert.equal(status.revision,2);assert.equal(status.routines,1);
   assert.equal((await f.api('/account/import','POST',{state:synthetic(),expected_revision:2},a)).status,409);
-  const at=(await f.connect(a)).access_token;
+  const at=(await f.connect(a,'training:read training:write','null')).access_token;
   const bt=(await f.connect(b,'training:read')).access_token;
   assert.equal((await f.tool('list_routines',{},at)).structuredContent.routines[0].name,'Test Strength');
   assert.equal((await f.tool('list_routines',{},bt)).structuredContent.total,0);
@@ -123,4 +135,15 @@ test('cloud account removal revokes access and leaves only a retryable tombstone
   const account=[...f.store.data.entries()].find(([k])=>k.startsWith('auth/accounts/'))[1].value;
   assert.equal(account.disabled,true);assert.equal(account.label,undefined);
   assert.deepEqual(account.grants,{});
+});
+
+test('null and foreign origins never gain account or MCP access',async t=>{
+  const f=await fixture(t);const key=await f.create('Origin regression');
+  for(const origin of ['null','https://evil.invalid']){
+    const h={origin,'sec-fetch-site':'same-origin',authorization:'Account '+key};
+    assert.equal((await f.request('/account/status',{headers:h})).status,403);
+    assert.equal((await f.request('/mcp',{method:'POST',headers:{...h,'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list'})})).status,403);
+    assert.equal((await f.form('/oauth/token',{grant_type:'authorization_code'},undefined,{origin,'sec-fetch-site':'same-origin'})).status,403);
+  }
+  assert.equal((await f.request('/.well-known/oauth-authorization-server',{headers:{origin:'https://chatgpt.com'}})).status,200);
 });
