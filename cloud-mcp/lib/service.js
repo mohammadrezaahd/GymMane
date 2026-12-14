@@ -1,4 +1,4 @@
-import { Fault, conflict, MAX_STATE, plain } from './storage.js';
+import { Fault, conflict, MAX_STATE, plain, change } from './storage.js';
 import { READ, WRITE, htmlEscape } from './auth.js';
 const PROTOCOLS=['2025-11-25','2025-06-18','2025-03-26'];
 const EMPTY=()=>({onboarded:true,units:'kg',custom:[],routines:[],sessions:[],savedPlans:[],weeklyPlan:{},planExtras:{},multiPlan:false,bodyweight:[]});
@@ -68,6 +68,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
   async function load(id){
     const previous=await store.read(pathFor(id));
     const data=previous?.value??EMPTY_STATE();
+    if(data?.deleted===true)bad('Cloud account deleted.',410,'account_deleted');
     if(!plain(data)||!Number.isSafeInteger(data.revision)||data.revision<1||!plain(data.state))throw Error('Invalid stored envelope');
     return {previous,data};
   }
@@ -89,7 +90,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
     if(msg.params!==undefined&&!plain(msg.params))return json(res,rpcError(id,-32602,'Invalid params.'));
     const p=msg.params??{};
     if(msg.method==='initialize')return json(res,rpc(id,{protocolVersion:PROTOCOLS.includes(p.protocolVersion)?p.protocolVersion:PROTOCOLS[0],
-      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.1.0'},
+      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.1.1'},
       instructions:'Use only the authorized account. Search exercises before creating. Read the current revision before writes and re-read on conflicts. Loads are in kg. Record only actual completed sets, never invent historical dates, times or weights. A write updates your cloud copy; the Android backup must be explicitly transferred until native sync is enabled.'}));
     if(msg.method==='ping')return json(res,rpc(id,{}));
     if(msg.method==='tools/list')return json(res,rpc(id,{tools}));
@@ -131,7 +132,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
         requireMethod(req,res,'GET');
         const native=await engine(null,['tools']);await store.read('limits/signup.json');
         if(!Array.isArray(native)||native.length!==tools.length)throw Error('Native health check failed');
-        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.1.0'});
+        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.1.1'});
       }
       if(route==='resource'||route==='metadata'){
         requireMethod(req,res,'GET');return json(res,route==='resource'?auth.protectedMetadata():auth.authorizationMetadata());
@@ -158,6 +159,18 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
         const input=await body(req,'json',4096);
         const ip=String(req.headers['x-vercel-forwarded-for']??req.socket?.remoteAddress??'unknown').slice(0,128);
         return json(res,await auth.createAccount(input.label,ip),201);
+      }
+      if(route==='account/delete'){
+        requireMethod(req,res,'POST');
+        const input=await body(req,'json',4096);
+        if(input.confirm!=='DELETE')bad('Type DELETE to confirm cloud account removal.');
+        // Disable authentication first. An account key can retry this endpoint
+        // after a partial network failure, but cannot read or modify its data.
+        const id=await auth.disableAccount(req);
+        await change(store,pathFor(id),old=>old?.deleted===true?undefined:{
+          deleted:true,revision:(old?.revision??1)+1,deletedAt:new Date(clock()).toISOString()
+        });
+        return json(res,{ok:true,deleted:true});
       }
       if(['account/status','account/import','account/export','account/revoke'].includes(route)){
         const account=await auth.accountFromRequest(req);

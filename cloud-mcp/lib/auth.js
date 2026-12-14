@@ -159,7 +159,7 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
       if(typeof form.code!=='string'||!/^ac_[A-Za-z0-9_-]{43}$/.test(form.code)||!PKCE.test(form.code_verifier??'')||form.redirect_uri!==CALLBACK)bad('Invalid authorization grant.','invalid_grant');
       const path=codePath(form.code),record=await store.read(path),c=record?.value;
       if(!c||c.used||c.exp<=clock()||c.client!==cid||c.redirect!==form.redirect_uri||c.resource!==resource||!same(digest(form.code_verifier),c.challenge))bad('Invalid or expired authorization grant.','invalid_grant');
-      try{await store.write(path,{...c,used:true},record);}catch(e){if(e.status===409)bad('Authorization code already used.','invalid_grant');throw e;}
+      try{await store.write(path,{used:true,exp:c.exp},record);}catch(e){if(e.status===409)bad('Authorization code already used.','invalid_grant');throw e;}
       const next=makeGrant(c.account,cid,c.scopes);
       await change(store,accountPath(c.account),old=>{
         if(!old||old.disabled)bad('Account unavailable.','invalid_grant');
@@ -217,5 +217,17 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
   async function revokeAll(id){
     await change(store,accountPath(id),old=>{if(!old||old.disabled)bad('Account unavailable.','unauthorized',401);return {...old,grants:{}};});
   }
-  return {createAccount,accountFromKey,accountFromRequest,protectedMetadata,authorizationMetadata,begin,consent,exchange,principal,revoke,revokeAll,authChallenge,clearCookie:COOKIE+'=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'};
+  async function disableAccount(req){
+    const header=req.headers.authorization;
+    const id=typeof header==='string'&&header.startsWith('Account ')?accountId(header.slice(8)):null;
+    if(!id)bad('Account key required.','unauthorized',401);
+    await change(store,accountPath(id),old=>{
+      if(!old||old.id!==id)bad('Invalid account key.','unauthorized',401);
+      if(old.disabled)return undefined;
+      // Preserve only a tombstone; remove display name and all grants.
+      return {id,disabled:true,grants:{},deletedAt:clock()};
+    });
+    return id;
+  }
+  return {createAccount,disableAccount,accountFromKey,accountFromRequest,protectedMetadata,authorizationMetadata,begin,consent,exchange,principal,revoke,revokeAll,authChallenge,clearCookie:COOKIE+'=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'};
 }

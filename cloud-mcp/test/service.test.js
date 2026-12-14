@@ -107,3 +107,20 @@ test('OAuth wrong PKCE, wrong resource, code replay, refresh rotation and replay
   assert.equal((await f.request('/oauth/authorize?'+new URLSearchParams({client_id:client,redirect_uri:'https://evil.invalid',resource,response_type:'code',state:'test',code_challenge_method:'S256',code_challenge:'x'.repeat(43)}))).status,400);
   assert.equal((await f.request('/mcp',{method:'POST',headers:{origin:'https://evil.invalid','content-type':'application/json'},body:'{}'})).status,403);
 });
+
+test('cloud account removal revokes access and leaves only a retryable tombstone',async t=>{
+  const f=await fixture(t);const key=await f.create('Synthetic removal');
+  const token=(await f.connect(key,'training:read training:write')).access_token;
+  assert.equal((await f.api('/account/import','POST',{state:synthetic(),expected_revision:1},key)).status,200);
+  assert.equal((await f.api('/account/delete','POST',{confirm:'cancel'},key)).status,400);
+  assert.ok((await f.tool('get_overview',{},token)).structuredContent);
+  assert.equal((await f.api('/account/delete','POST',{confirm:'DELETE'},key)).status,200);
+  assert.equal((await f.api('/account/status','GET',undefined,key)).status,401);
+  assert.equal((await f.tool('get_overview',{},token)).isError,true);
+  assert.equal((await f.api('/account/delete','POST',{confirm:'DELETE'},key)).status,200);
+  const state=[...f.store.data.entries()].find(([k])=>k.startsWith('users/'))[1].value;
+  assert.equal(state.deleted,true);assert.equal(state.state,undefined);
+  const account=[...f.store.data.entries()].find(([k])=>k.startsWith('auth/accounts/'))[1].value;
+  assert.equal(account.disabled,true);assert.equal(account.label,undefined);
+  assert.deepEqual(account.grants,{});
+});

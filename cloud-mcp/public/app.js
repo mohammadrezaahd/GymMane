@@ -55,3 +55,10 @@ $('revoke').addEventListener('click',()=>locked(async()=>{
   if(!confirm('Disconnect all ChatGPT authorizations for this coahOS account? Training data will remain.'))return;
   await api('/account/revoke','POST',{});await refresh();status('All ChatGPT authorizations were revoked.');
 }));
+
+$('deleteAccount').addEventListener('click',()=>locked(async()=>{
+  if(prompt('This permanently removes the cloud copy and all connections. Your phone is not changed. Type DELETE to confirm.')!=='DELETE')return;
+  await api('/account/delete','POST',{confirm:'DELETE'});
+  accountKey='';current=null;$('dashboard').hidden=true;$('newKey').hidden=true;$('generatedKey').textContent='';$('auth').hidden=false;
+  status('Cloud account deleted and connections revoked.');
+}));

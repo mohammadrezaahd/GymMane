@@ -27,6 +27,9 @@ existing sync and timing reasons. No private backup is uploaded automatically.
 Run `npm install` and `npm run build` on Linux. Tests use synthetic data in
 a memory CAS store; no real user data is sent to CI. Deployment uses the
 separate coahos-mcp Vercel project and private Blob token injected by Vercel.
+Account removal is explicit: it revokes all grants, removes the stored cloud
+training JSON and display name, and keeps only non-content tombstones. Provider
+retention/cache policies may apply. It does not modify the local phone.
 Before wider release: independent auth/security review, reliable account
-recovery and account deletion, operational monitoring/quotas, actual ChatGPT
+recovery, operational monitoring/quotas, actual ChatGPT
 consent and Android-native sync verification.
