@@ -4,8 +4,15 @@ import 'package:gymmane/models/exercise.dart';
 import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/services/structured_routine_io.dart';
 import 'package:gymmane/state/fit_state.dart';
+import 'package:gymmane/services/local_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.instance.init();
+  });
   const ex = Exercise(id: 'test-import-custom', name: 'Test squat', primary: 'quads',
     secondary: [], equipment: 'Other', difficulty: 'Beginner', art: '', steps: []);
   final source = Routine('original', 'Power', [ex.id, '${ex.id}#2'],

@@ -61,6 +61,34 @@ restart, save/history, backup restore, install-over update using the same key
 and increasing versionCode), and record the results. Maintain a ledger of every
 distributed version code, tag, artifact SHA-256 and signer fingerprint.
 
+## 0.2.0+2 device acceptance
+
+- Install over 0.1.0 using the same package and signing certificate. Export an
+  external backup first; never uninstall. Compare the original routines,
+  schedule, custom exercises, settings and historical sessions.
+- From Routines > Import routines, import a native JSON routine bundle or a
+  previous native backup. Preview and add copies. Do not select full restore.
+  Check sections, repeated slots, group rounds, timed targets, Each/Pair and
+  weights. Existing history and schedule must be unchanged. Malformed files
+  must not add anything.
+- Complete a routine with actual repetitions/weight different from its
+  prescription. Save once with Keep all same; then complete another workout
+  and adjust only one next-session target. Check the original session,
+  changed template, untouched targets and persistence after app restart.
+- Compare routine and per-exercise progress with known logged actuals. Warmups
+  are excluded from working volume. Check dates, range, empty states and
+  missing/unperformed targets.
+- Scroll long routine editors and workout histories in Android profile mode.
+  Compare frame timings with 0.1.0 on the same phone; the balanced/lite modes
+  use gradient edges instead of live backdrop blur.
+- Check for updates in General settings or About. Only published coahOS
+  releases with a higher version code and matching manifest identity qualify.
+  Download opens the exact APK in the browser; Android verifies the actual
+  APK signature and asks the user to confirm installation. Draft releases
+  are not visible through this public release feed. No silent installation.
+  Before Play distribution, disable this GitHub-specific feature with
+  `--dart-define=COAHOS_GITHUB_UPDATES=false` and use Play's update channel.
+
 ## Future Google Play
 
 The initial APK must use the app-signing identity which will later be enrolled

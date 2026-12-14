@@ -4,12 +4,19 @@ import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/services/next_routine_plan.dart';
 import 'package:gymmane/services/routine_log.dart';
 import 'package:gymmane/state/fit_state.dart';
+import 'package:gymmane/services/local_store.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.instance.init();
+  });
   test('future changes affect only chosen slots, never historical targets or actuals', () {
     final state = FitState();
     addTearDown(state.dispose);
-    final ex = state.allExercises.firstWhere((e) => e.mode.isEmpty);
+    final ex = state.allExercises.firstWhere((e) => state.modeOf(e.id).isEmpty);
     final id = state.createRoutine('Power');
     final routine = state.routineById(id)!;
     final slot2 = '${ex.id}#2';
