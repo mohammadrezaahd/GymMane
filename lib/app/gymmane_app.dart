@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../l10n/l10n.dart';
+import '../l10n/coahos_copy.dart';
 import '../state/fit_state.dart';
 import '../services/server/server_link.dart';
 import '../theme/app_colors.dart';
@@ -155,14 +156,14 @@ class _CloudFrame extends StatelessWidget {
       animation: link,
       builder: (context, _) {
         final status = link.authExpired
-            ? 'Sign in again • local draft kept'
+            ? t.coahosCopy(CoahosCopy.cloudSignInAgain)
             : link.conflicted
-                ? 'Cloud conflict • export your local draft'
+                ? t.coahosCopy(CoahosCopy.cloudConflict)
                 : link.remoteAvailable
-                    ? 'New cloud changes • reload to see them'
+                    ? t.coahosCopy(CoahosCopy.cloudRemoteChanged)
                     : link.busy
-                        ? (link.online ? 'Saving to cloud…' : 'Offline • retrying')
-                        : 'Cloud workspace • saved';
+                        ? (link.online ? t.coahosCopy(CoahosCopy.cloudSaving) : t.coahosCopy(CoahosCopy.cloudRetrying))
+                        : t.coahosCopy(CoahosCopy.cloudSaved);
         final warning = link.conflicted || link.authExpired || !link.online || !link.draftSaved;
         return Column(
           children: [
@@ -178,17 +179,17 @@ class _CloudFrame extends StatelessWidget {
                     runSpacing: 0,
                     children: [
                       Icon(warning ? Icons.cloud_off_outlined : Icons.cloud_done_outlined, size: 16),
-                      Text(link.draftSaved ? status : 'Local recovery unavailable • keep this tab open',
+                      Text(link.draftSaved ? status : t.coahosCopy(CoahosCopy.cloudRecoveryUnavailable),
                           style: Theme.of(context).textTheme.labelSmall),
                       if (link.hasRecovery && (warning || link.busy))
-                        TextButton(onPressed: link.downloadRecovery, child: const Text('Export draft')),
+                        TextButton(onPressed: link.downloadRecovery, child: Text(t.coahosCopy(CoahosCopy.cloudExportDraft))),
                       if (link.remoteAvailable && !link.conflicted)
                         TextButton(
                           onPressed: () {
                             fit.flushPendingSave();
                             if (!link.busy) link.reloadCloud();
                           },
-                          child: const Text('Reload'),
+                          child: Text(t.coahosCopy(CoahosCopy.cloudReload)),
                         ),
                       if (link.conflicted)
                         TextButton(
@@ -198,24 +199,24 @@ class _CloudFrame extends StatelessWidget {
                             final discard = await showDialog<bool>(
                               context: dialogContext,
                               builder: (context) => AlertDialog(
-                                title: const Text('Discard local draft?'),
-                                content: const Text('Export the draft first if you need these unsaved changes. This reloads the newer cloud copy.'),
+                                title: Text(t.coahosCopy(CoahosCopy.cloudDiscardDraft)),
+                                content: Text(t.coahosCopy(CoahosCopy.cloudDiscardDetail)),
                                 actions: [
-                                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-                                  TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Discard and reload')),
+                                  TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t.coahosCopy(CoahosCopy.cancelAction))),
+                                  TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t.coahosCopy(CoahosCopy.cloudDiscardReload))),
                                 ],
                               ),
                             );
                             if (discard == true) link.discardDraftAndReload();
                           },
-                          child: const Text('Resolve conflict'),
+                          child: Text(t.coahosCopy(CoahosCopy.cloudResolveConflict)),
                         ),
                       TextButton(
                         onPressed: () {
                           fit.flushPendingSave();
                           if (!link.busy || link.conflicted || link.authExpired) link.openCloudAccount();
                         },
-                        child: const Text('Account'),
+                        child: Text(t.coahosCopy(CoahosCopy.cloudAccount)),
                       ),
                     ],
                   ),
