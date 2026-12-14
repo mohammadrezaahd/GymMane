@@ -6,13 +6,16 @@ import 'package:url_launcher/url_launcher.dart';
 import '../catalog/exercise_catalog.dart';
 import '../l10n/l10n.dart';
 import '../l10n/coahos_copy.dart';
+import '../config/coahos.dart';
+import '../services/github_updates.dart';
+import '../widgets/update_check.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/entrance.dart';
 import '../widgets/ui_kit.dart';
 
-const kAppVersion = '0.1.0';
+const kAppVersion = coahosVersion;
 const _kAuthor = 'InlitX';
 const _kAuthorUrl = 'https://github.com/InlitX';
 const _kRepoUrl = 'https://github.com/mohammadrezaahd/GymMane/tree/release/coahos-android';
@@ -27,7 +30,7 @@ class AboutScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     if (embedded) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: riseAll(_content(gc)));
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: riseAll(_content(context, gc)));
     }
     return RiseScope(
       id: 'about',
@@ -47,7 +50,7 @@ class AboutScreen extends StatelessWidget {
               titleSpacing: 1,
             ),
             const SizedBox(height: 18),
-            ..._content(gc),
+            ..._content(context, gc),
           ]),
         ),
       ),
@@ -55,8 +58,12 @@ class AboutScreen extends StatelessWidget {
     );
   }
 
-  List<Widget> _content(GymColors gc) => [
+  List<Widget> _content(BuildContext context, GymColors gc) => [
             _hero(gc),
+            if (githubUpdatesAvailable) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(onPressed: () => showCoahosUpdates(context), icon: const Icon(Icons.system_update_alt), label: const Text('Check for updates')),
+            ],
             const SizedBox(height: 20),
             _group(gc, [
               (PhosphorIconsRegular.gift, t.freeForever, t.freeForeverWhy),

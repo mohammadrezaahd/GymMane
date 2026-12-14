@@ -17,6 +17,8 @@ import '../app/desktop.dart';
 import '../l10n/l10n.dart';
 import '../l10n/coahos_copy.dart';
 import '../config/coahos.dart';
+import '../services/github_updates.dart';
+import '../widgets/update_check.dart';
 import '../models/profile.dart';
 import '../services/route_import.dart';
 import '../widgets/hevy_paste_sheet.dart';
@@ -148,6 +150,10 @@ class SettingsScreen extends StatelessWidget {
     switch (id) {
       case 'general':
         return [
+          if (githubUpdatesAvailable) ...[
+            OutlinedButton.icon(onPressed: () => showCoahosUpdates(context), icon: const Icon(Icons.system_update_alt), label: const Text('Check for updates')),
+            const SizedBox(height: 12),
+          ],
           _card(gc, [
                   _choiceRow(
                     context,
@@ -970,6 +976,7 @@ class SettingsScreen extends StatelessWidget {
     const r = PhosphorIconsRegular.gearSix;
     return [
       _Category('general', PhosphorIconsRegular.slidersHorizontal, _sectionTitle('general'), [
+        if (githubUpdatesAvailable) ('Check for updates', PhosphorIconsRegular.downloadSimple),
         (t.theme, PhosphorIconsRegular.moon),
         (t.languageLabel, PhosphorIconsRegular.translate),
         (t.unitsLabel, PhosphorIconsRegular.scales),
