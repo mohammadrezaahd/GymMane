@@ -94,12 +94,26 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
   }
   function protectedMetadata(){return {resource,authorization_servers:[origin],scopes_supported:ALL,bearer_methods_supported:['header']};}
   function authorizationMetadata(){return {issuer:origin,authorization_endpoint:origin+'/oauth/authorize',token_endpoint:origin+'/oauth/token',revocation_endpoint:origin+'/oauth/revoke',response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256'],scopes_supported:ALL,token_endpoint_auth_methods_supported:['none'],revocation_endpoint_auth_methods_supported:['none'],authorization_response_iss_parameter_supported:true,client_id_metadata_document_supported:true};}
-  function begin(query){
+  let clientVerifiedUntil=0;
+  async function verifyClient(cid){
+    if(cid!==CHATGPT_CLIENT||clientVerifiedUntil>clock())return;
+    try{
+      const response=await fetch(CHATGPT_CLIENT,{redirect:'error',signal:AbortSignal.timeout(6000),headers:{accept:'application/json'}});
+      if(!response.ok)throw Error('Client metadata unavailable');
+      const raw=await response.text();if(raw.length>32768)throw Error('Client metadata too large');
+      const doc=JSON.parse(raw);
+      const methods=doc.token_endpoint_auth_methods_supported??[doc.token_endpoint_auth_method??'none'];
+      if(doc.client_id!==CHATGPT_CLIENT||!Array.isArray(doc.redirect_uris)||!doc.redirect_uris.includes(CALLBACK)||!Array.isArray(methods)||!methods.includes('none'))throw Error('Client metadata mismatch');
+      clientVerifiedUntil=clock()+5*60000;
+    }catch{bad('ChatGPT client metadata could not be verified.','temporarily_unavailable',503);}
+  }
+  async function begin(query){
     const cid=client(query.client_id);
     const state=query.state;
     if(query.response_type!=='code'||query.redirect_uri!==CALLBACK||query.resource!==resource||
       query.code_challenge_method!=='S256'||typeof query.code_challenge!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge)||
       typeof state!=='string'||state.length<1||state.length>512)bad();
+    await verifyClient(cid);
     const tx={client:cid,redirect:CALLBACK,resource,challenge:query.code_challenge,state,scopes:scopes(query.scope),nonce:random(),exp:clock()+5*60000};
     const cookie=COOKIE+'='+seal(tx)+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=300';
     const grants=tx.scopes.map(s=>s===READ?'Read your exercise, routine and workout data':'Create and edit your training data');
@@ -140,6 +154,7 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
   async function exchange(form){
     const cid=client(form.client_id);
     if(form.client_secret!==undefined||form.resource!==resource)bad('Wrong resource or client authentication.','invalid_target');
+    await verifyClient(cid);
     if(form.grant_type==='authorization_code'){
       if(typeof form.code!=='string'||!/^ac_[A-Za-z0-9_-]{43}$/.test(form.code)||!PKCE.test(form.code_verifier??'')||form.redirect_uri!==CALLBACK)bad('Invalid authorization grant.','invalid_grant');
       const path=codePath(form.code),record=await store.read(path),c=record?.value;

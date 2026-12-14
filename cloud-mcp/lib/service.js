@@ -139,7 +139,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
       if(route==='authorize'){
         requireMethod(req,res,'GET','POST');
         if(req.method==='GET'){
-          const tx=auth.begin(q);res.setHeader('set-cookie',tx.cookie);res.setHeader('content-type','text/html; charset=utf-8');return res.end(consentPage(tx));
+          const tx=await auth.begin(q);res.setHeader('set-cookie',tx.cookie);res.setHeader('content-type','text/html; charset=utf-8');return res.end(consentPage(tx));
         }
         const form=await body(req,'form',16384);
         const redirect=await auth.consent(req,form);res.setHeader('set-cookie',auth.clearCookie);

@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createHash, randomBytes } from 'node:crypto';
+import { createAuth } from '../lib/auth.js';
+import { createService } from '../lib/service.js';
+import { nativeEngine,toolList } from '../lib/engine.js';
+import { conflict } from '../lib/storage.js';
+
+class MemoryStore {
+  data=new Map();rev=0;
+  async read(k){const p=this.data.get(k);return p?structuredClone(p):null;}
+  async write(k,value,previous){
+    if((this.data.get(k)?.etag??null)!==(previous?.etag??null))throw conflict();
+    this.data.set(k,{value:structuredClone(value),etag:String(++this.rev)});
+  }
+}
+const origin='https://coahos-mcp.vercel.app',resource=origin+'/mcp';
+const client='coahos-chatgpt',callback='https://chatgpt.com/connector_platform_oauth_redirect';
+const synthetic=()=>({onboarded:true,custom:[],routines:[{id:'r-fixture',n:'Test Strength',ex:['EIeI8Vf'],p:{EIeI8Vf:[{r:8,w:40,eq:'bar'}]}}],sessions:[],weeklyPlan:{'1':'r-fixture'},bodyweight:[],notes:[{id:'unrelated',n:'Private synthetic note'}]});
+async function fixture(t){
+  const store=new MemoryStore(),auth=createAuth(store,{origin,secret:randomBytes(32).toString('hex')});
+  const handle=createService({store,auth,engine:nativeEngine,tools:toolList,origin});
+  const server=createServer(handle);
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const url='http://127.0.0.1:'+server.address().port;
+  const request=(path,options={})=>fetch(url+path,{redirect:'manual',...options});
+  const api=(path,method='GET',data,key)=>request(path,{method,headers:{'x-coahos-ui':'1',
+    ...(key?{authorization:'Account '+key}:{}),...(data!==undefined?{'content-type':'application/json'}:{})},
+    ...(data!==undefined?{body:JSON.stringify(data)}:{})});
+  const rpc=(method,params={},token)=>request('/mcp',{method:'POST',headers:{'content-type':'application/json',accept:'application/json, text/event-stream',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+  const tool=async(name,args={},token)=>{
+    const r=await rpc('tools/call',{name,arguments:args},token);assert.equal(r.status,200);return (await r.json()).result;
+  };
+  const create=async label=>{const r=await api('/account/create','POST',{label});assert.equal(r.status,201);return (await r.json()).account_key;};
+  const form=(path,values,cookie)=>request(path,{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded',...(cookie?{cookie}:{})},body:new URLSearchParams(values)});
+  async function code(key,scope='training:read training:write'){
+    const verifier=randomBytes(32).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
+    const q={response_type:'code',client_id:client,redirect_uri:callback,resource,scope,state:'synthetic-state',code_challenge:challenge,code_challenge_method:'S256'};
+    const a=await request('/oauth/authorize?'+new URLSearchParams(q));assert.equal(a.status,200);
+    const cookie=a.headers.get('set-cookie').split(';')[0],html=await a.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
+    const c=await form('/oauth/authorize',{account_key:key,csrf,decision:'allow'},cookie);
+    assert.equal(c.status,303);const target=new URL(c.headers.get('location'));assert.equal(target.origin,'https://chatgpt.com');assert.equal(target.searchParams.get('iss'),origin);assert.equal(target.searchParams.get('state'),'synthetic-state');
+    return {client_id:client,grant_type:'authorization_code',code:target.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback,resource};
+  }
+  const connect=async(key,scope)=>{const f=await code(key,scope);const r=await form('/oauth/token',f);assert.equal(r.status,200);return r.json();};
+  return {store,request,api,rpc,tool,create,form,code,connect};
+}
+
+test('native engine compiles and exposes all 27 original tools',async()=>{
+  assert.equal(toolList.length,27);
+  assert.deepEqual(await nativeEngine(null,['tools']),toolList);
+  assert.equal((await nativeEngine({op:'validate',state:synthetic()})).ok,true);
+  assert.equal((await nativeEngine({op:'validate',state:{coahos:'routine-bundle',routines:[]}})).ok,false);
+});
+
+test('HTTP discovery, account key, import, isolation, native write, concurrent CAS, export, and revocation',async t=>{
+  const f=await fixture(t);
+  const health=await f.request('/health');assert.equal(health.status,200);assert.equal((await health.json()).tools,27);
+  const md=await (await f.request('/.well-known/oauth-protected-resource/mcp')).json();assert.equal(md.resource,resource);
+  const authmd=await (await f.request('/.well-known/oauth-authorization-server')).json();assert.equal(authmd.issuer,origin);assert.deepEqual(authmd.code_challenge_methods_supported,['S256']);
+  const list=await (await f.rpc('tools/list')).json();assert.equal(list.result.tools.length,27);
+  assert.equal((await f.tool('get_overview')).isError,true);
+  const a=await f.create('Synthetic Alice'),b=await f.create('Synthetic Bob');
+  assert.match(a,/^ck_[A-Za-z0-9_-]{43}$/);
+  assert.equal((await f.api('/account/status')).status,401);
+  assert.equal((await f.api('/account/import','POST',{state:synthetic(),expected_revision:1},a)).status,200);
+  const status=await (await f.api('/account/status','GET',undefined,a)).json();assert.equal(status.revision,2);assert.equal(status.routines,1);
+  assert.equal((await f.api('/account/import','POST',{state:synthetic(),expected_revision:2},a)).status,409);
+  const at=(await f.connect(a)).access_token;
+  const bt=(await f.connect(b,'training:read')).access_token;
+  assert.equal((await f.tool('list_routines',{},at)).structuredContent.routines[0].name,'Test Strength');
+  assert.equal((await f.tool('list_routines',{},bt)).structuredContent.total,0);
+  assert.equal((await f.tool('get_routine',{id:'r-fixture'},bt)).isError,true);
+  assert.equal((await f.tool('create_equipment',{name:'Test denied',expected_revision:1},bt)).isError,true);
+  const two=await Promise.all([f.tool('create_equipment',{name:'Test A',expected_revision:2},at),f.tool('create_equipment',{name:'Test B',expected_revision:2},at)]);
+  assert.equal(two.filter(v=>v.isError).length,1);assert.equal(two.filter(v=>v.structuredContent?.revision===3).length,1);
+  const before=await f.tool('get_overview',{},at);assert.equal(before.structuredContent.revision,3);
+  const targets=await f.tool('get_routine_targets',{id:'r-fixture'},at);assert.equal(targets.structuredContent.targets.length,1);
+  const log=await f.tool('log_routine_workout',{id:'r-fixture',day:'2025-11-11',actuals:[{i:0,r:8,w:40}],minutes:45,expected_revision:3},at);
+  assert.equal(log.structuredContent.revision,4);assert.equal(log.structuredContent.timestamp_is_sort_anchor,true);
+  const report=await f.tool('training_summary',{from:'2025-11-11',to:'2025-11-11'},at);
+  assert.equal(report.structuredContent.external_volume_kg,320);
+  const exported=await f.api('/account/export','GET',undefined,a);assert.equal(exported.headers.get('x-coahos-revision'),'4');
+  const data=await exported.json();assert.equal(data.sessions.length,1);assert.deepEqual(data.notes,synthetic().notes);
+  assert.equal((await f.api('/account/revoke','POST',{},a)).status,200);
+  assert.equal((await f.tool('get_overview',{},at)).isError,true);
+  assert.equal((await f.tool('get_overview',{},bt)).structuredContent.workout_count,0);
+});
+
+test('OAuth wrong PKCE, wrong resource, code replay, refresh rotation and replay',async t=>{
+  const f=await fixture(t);const key=await f.create('Synthetic OAuth');
+  const grant=await f.code(key,'training:read');
+  assert.equal((await f.form('/oauth/token',{...grant,code_verifier:'x'.repeat(43)})).status,400);
+  assert.equal((await f.form('/oauth/token',{...grant,resource:'https://other.invalid/mcp'})).status,400);
+  const first=await (await f.form('/oauth/token',grant)).json();
+  assert.ok(first.access_token);assert.equal((await f.form('/oauth/token',grant)).status,400);
+  const refresh={client_id:client,resource,grant_type:'refresh_token',refresh_token:first.refresh_token};
+  assert.equal((await f.form('/oauth/token',{...refresh,scope:'training:write'})).status,400);
+  const second=await (await f.form('/oauth/token',refresh)).json();
+  assert.ok(second.refresh_token);assert.notEqual(first.refresh_token,second.refresh_token);
+  assert.equal((await f.tool('get_overview',{},first.access_token)).isError,true);
+  assert.ok((await f.tool('get_overview',{},second.access_token)).structuredContent);
+  assert.equal((await f.form('/oauth/token',refresh)).status,400);
+  assert.equal((await f.tool('get_overview',{},second.access_token)).isError,true);
+  assert.equal((await f.request('/oauth/authorize?'+new URLSearchParams({client_id:client,redirect_uri:'https://evil.invalid',resource,response_type:'code',state:'test',code_challenge_method:'S256',code_challenge:'x'.repeat(43)}))).status,400);
+  assert.equal((await f.request('/mcp',{method:'POST',headers:{origin:'https://evil.invalid','content-type':'application/json'},body:'{}'})).status,403);
+});
