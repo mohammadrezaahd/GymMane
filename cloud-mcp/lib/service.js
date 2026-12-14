@@ -61,7 +61,7 @@ function requireMethod(req,res,...allowed){
   if(!allowed.includes(req.method)){res.setHeader('allow',allowed.join(', '));bad('Method not allowed.',405);}
 }
 function consentPage(tx){
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect coahOS</title><link rel="stylesheet" href="/style.css"></head><body><main class="shell"><div class="brand">coahOS <span>Cloud</span></div><section class="panel"><div class="eyebrow">Secure account connection</div><h1>Connect to ChatGPT</h1><p class="muted">Authorize access to your own training account.</p><ul>'+tx.grants.map(g=>'<li>'+htmlEscape(g)+'</li>').join('')+'</ul><form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="'+htmlEscape(tx.nonce)+'"><label for="key">Your coahOS account key</label><input id="key" name="account_key" type="password" required autocomplete="current-password" maxlength="46"><p class="muted">Use your key from the coahOS Cloud dashboard, never paste it into ChatGPT.</p><div class="actions"><button name="decision" value="allow">Authorize connection</button><button name="decision" value="deny" class="secondary" formnovalidate>Cancel</button></div></form><p><a href="/" target="_blank" rel="noopener noreferrer">Create or manage your cloud account</a></p></section></main></body></html>';
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Connect coahOS</title><link rel="stylesheet" href="/style.css"></head><body><main class="shell"><div class="brand">coahOS <span>Cloud</span></div><section class="panel"><div class="eyebrow">Secure account connection</div><h1>Connect to ChatGPT</h1><p class="muted">Authorize access to your own training account.</p><ul>'+tx.grants.map(g=>'<li>'+htmlEscape(g)+'</li>').join('')+'</ul><form method="post" action="/oauth/authorize"><input type="hidden" name="csrf" value="'+htmlEscape(tx.nonce)+'"><input type="hidden" name="transaction" value="'+htmlEscape(tx.transaction)+'"><label for="key">Your coahOS account key</label><input id="key" name="account_key" type="password" required autocomplete="current-password" maxlength="46"><p class="muted">Use your key from the coahOS Cloud dashboard, never paste it into ChatGPT.</p><div class="actions"><button name="decision" value="allow">Authorize connection</button><button name="decision" value="deny" class="secondary" formnovalidate>Cancel</button></div></form><p><a href="/" target="_blank" rel="noopener noreferrer">Create or manage your cloud account</a></p></section></main></body></html>';
 }
 export function createService({store,auth,engine,tools,origin,clock=Date.now}){
   const toolMap=new Map(tools.map(t=>[t.name,t]));
@@ -90,7 +90,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
     if(msg.params!==undefined&&!plain(msg.params))return json(res,rpcError(id,-32602,'Invalid params.'));
     const p=msg.params??{};
     if(msg.method==='initialize')return json(res,rpc(id,{protocolVersion:PROTOCOLS.includes(p.protocolVersion)?p.protocolVersion:PROTOCOLS[0],
-      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.1.2'},
+      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.1.3'},
       instructions:'Use only the authorized account. Search exercises before creating. Read the current revision before writes and re-read on conflicts. Loads are in kg. Record only actual completed sets, never invent historical dates, times or weights. A write updates your cloud copy; the Android backup must be explicitly transferred until native sync is enabled.'}));
     if(msg.method==='ping')return json(res,rpc(id,{}));
     if(msg.method==='tools/list')return json(res,rpc(id,{tools}));
@@ -131,7 +131,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
       const isPublicRead=req.method==='GET'&&(route==='resource'||route==='metadata'||route==='health');
       // no-referrer can serialize a same-origin HTML form POST's Origin as null.
       // Permit that case ONLY on consent, with same-origin Fetch Metadata and the
-      // existing signed HttpOnly transaction cookie + matching CSRF nonce.
+      // signed per-form transaction + matching nonce + explicit account key.
       // Never permit null origins for account, token or MCP calls.
       const browserConsent=route==='authorize'&&req.method==='POST';
       const fetchSite=req.headers['sec-fetch-site'];
@@ -145,7 +145,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
         requireMethod(req,res,'GET');
         const native=await engine(null,['tools']);await store.read('limits/signup.json');
         if(!Array.isArray(native)||native.length!==tools.length)throw Error('Native health check failed');
-        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.1.2'});
+        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.1.3'});
       }
       if(route==='resource'||route==='metadata'){
         requireMethod(req,res,'GET');return json(res,route==='resource'?auth.protectedMetadata():auth.authorizationMetadata());
@@ -157,10 +157,10 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now}){
           // Keep the authorization URL private on cross-origin navigation,
           // while preserving the Origin header for our own consent form.
           res.setHeader('referrer-policy','same-origin');
-          res.setHeader('set-cookie',tx.cookie);res.setHeader('content-type','text/html; charset=utf-8');return res.end(consentPage(tx));
+          res.setHeader('content-type','text/html; charset=utf-8');return res.end(consentPage(tx));
         }
         const form=await body(req,'form',16384);
-        const redirect=await auth.consent(req,form);res.setHeader('set-cookie',auth.clearCookie);
+        const redirect=await auth.consent(req,form);
         res.setHeader('location',redirect);res.statusCode=303;return res.end();
       }
       if(route==='token'||route==='revoke'){

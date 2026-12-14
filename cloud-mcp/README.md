@@ -11,7 +11,7 @@ reads and conditional writes with ETags.
 The public URL is https://coahos-mcp.vercel.app/mcp. There are 27 native training
 tools. OAuth supports PKCE S256, the exact stable ChatGPT callback and CIMD
 public-client identity, issuer/resource binding, persistent hashed opaque
-tokens, rotating refresh tokens, replay detection, explicit read/write scopes
+tokens, rotating refresh tokens, replay detection, cookie-independent signed per-form consent transactions, explicit read/write scopes
 and revocation. No account keys are sent to ChatGPT. The dashboard provisions
 bounded beta accounts using randomly generated 256-bit account keys. Keys are
 shown once; there is no password recovery or verified email identity. Signup

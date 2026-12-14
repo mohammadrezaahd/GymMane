@@ -9,7 +9,6 @@ const KEY=/^ck_[A-Za-z0-9_-]{43}$/;
 const HEX=/^[a-f0-9]{64}$/;
 const TOKEN=/^(at|rt)_([a-f0-9]{64})\.([a-f0-9]{32})\.([A-Za-z0-9_-]{43})$/;
 const PKCE=/^[A-Za-z0-9._~-]{43,128}$/;
-const COOKIE='__Host-coahos-oauth';
 const random=()=>randomBytes(32).toString('base64url');
 export const hash=v=>createHash('sha256').update(v).digest('hex');
 const digest=v=>createHash('sha256').update(v).digest('base64url');
@@ -31,17 +30,13 @@ function parseToken(token,kind) {
   const m=TOKEN.exec(token);return m&&(!kind||m[1]===kind)?{kind:m[1],account:m[2],grant:m[3]}:null;
 }
 function tokenValue(kind,id,grant){return kind+'_'+id+'.'+grant+'.'+random();}
-function cookieValue(req){
-  const found=(req.headers.cookie??'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(COOKIE+'='));
-  return found.length===1?found[0].slice(COOKIE.length+1):'';
-}
 export const htmlEscape = value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100}){
   if(typeof secret!=='string'||secret.length<32)throw Error('Missing private storage key');
   const resource=origin+'/mcp', metadata=origin+'/.well-known/oauth-protected-resource/mcp';
   // Domain-separated MAC key derived from the runtime storage credential.
   // Never send the storage credential to a browser or to the native subprocess.
-  const key=createHmac('sha256',secret).update('coahos-oauth-cookie-v1').digest();
+  const key=createHmac('sha256',secret).update('coahos-oauth-form-v2').digest();
   const sign=value=>createHmac('sha256',key).update(value).digest('base64url');
   function seal(data){const raw=Buffer.from(JSON.stringify(data)).toString('base64url');return raw+'.'+sign(raw);}
   function open(raw){
@@ -49,7 +44,8 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
     const [payload,mac,...rest]=raw.split('.');
     if(rest.length||!same(sign(payload??''),mac))bad('Expired or invalid authorization transaction.');
     let data;try{data=JSON.parse(Buffer.from(payload,'base64url').toString('utf8'));}catch{bad();}
-    if(!plain(data)||data.exp<=clock())bad('Authorization expired.');
+    if(!plain(data)||!Number.isSafeInteger(data.exp)||data.exp<=clock())bad('Authorization expired. Start the connection again.');
+    if(data.resource!==resource||data.redirect!==CALLBACK||typeof data.nonce!=='string')bad('Invalid authorization transaction.');
     return data;
   }
   async function getAccount(id){
@@ -114,10 +110,13 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
       query.code_challenge_method!=='S256'||typeof query.code_challenge!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge)||
       typeof state!=='string'||state.length<1||state.length>512)bad();
     await verifyClient(cid);
-    const tx={client:cid,redirect:CALLBACK,resource,challenge:query.code_challenge,state,scopes:scopes(query.scope),nonce:random(),exp:clock()+5*60000};
-    const cookie=COOKIE+'='+seal(tx)+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=300';
+    const tx={client:cid,redirect:CALLBACK,resource,challenge:query.code_challenge,state,scopes:scopes(query.scope),nonce:random(),exp:clock()+15*60000};
+    // This is a credential-entry form, not a cookie-authenticated session.
+    // Bind each tab to its own MAC-protected transaction rather than a shared
+    // browser cookie that may be blocked or overwritten by another OAuth tab.
+    const transaction=seal(tx);
     const grants=tx.scopes.map(s=>s===READ?'Read your exercise, routine and workout data':'Create and edit your training data');
-    return {cookie,nonce:tx.nonce,grants};
+    return {transaction,nonce:tx.nonce,grants};
   }
   function redirect(tx,params){
     const url=new URL(tx.redirect);
@@ -125,9 +124,18 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
     return url.toString();
   }
   async function consent(req,form){
-    const tx=open(cookieValue(req));
+    // Require a same-origin browser submission. No ambient session credential
+    // is accepted: the account key must be explicitly supplied on each allow.
+    const o=req.headers.origin,site=req.headers['sec-fetch-site'];
+    if((site&&site!=='same-origin')||(o!==origin&&!((o==='null'||!o)&&site==='same-origin')))bad('Forbidden origin.','invalid_request',403);
+    const tx=open(form.transaction);
     if(!same(form.csrf,tx.nonce))bad('Authorization verification failed.');
-    if(form.decision==='deny')return redirect(tx,{error:'access_denied'});
+    const code='ac_'+sign('code:'+tx.nonce);
+    if(form.decision==='deny'){
+      try{await store.write(codePath(code),{used:true,exp:clock()+120000},null);}
+      catch(e){if(e.status===409)bad('Authorization already used.','invalid_grant');throw e;}
+      return redirect(tx,{error:'access_denied'});
+    }
     if(form.decision!=='allow')bad();
     const a=await accountFromKey(form.account_key);
     const today=day(clock());
@@ -139,7 +147,6 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
     });
     // The same signed transaction has the same code. Create-only storage means
     // consent cannot be replayed to mint another code.
-    const code='ac_'+sign('code:'+tx.nonce);
     try{await store.write(codePath(code),{...tx,account:a.id,used:false,exp:clock()+120000},null);}
     catch(e){if(e.status===409)bad('Authorization already used.','invalid_grant');throw e;}
     return redirect(tx,{code});
@@ -229,5 +236,5 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
     });
     return id;
   }
-  return {createAccount,disableAccount,accountFromKey,accountFromRequest,protectedMetadata,authorizationMetadata,begin,consent,exchange,principal,revoke,revokeAll,authChallenge,clearCookie:COOKIE+'=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'};
+  return {createAccount,disableAccount,accountFromKey,accountFromRequest,protectedMetadata,authorizationMetadata,begin,consent,exchange,principal,revoke,revokeAll,authChallenge};
 }

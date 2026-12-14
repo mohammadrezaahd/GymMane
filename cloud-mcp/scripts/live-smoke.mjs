@@ -12,12 +12,16 @@ async function account(label){const r=await api('/account/create','POST',{label}
 async function connect(key,scope,client='coahos-chatgpt'){
   const q={response_type:'code',client_id:client,redirect_uri:callback,resource,scope,state:'synthetic-'+randomBytes(8).toString('hex'),code_challenge:challenge,code_challenge_method:'S256'};
   const a=await call('/oauth/authorize?'+new URLSearchParams(q));if(a.status!==200)throw Error('Authorize HTTP '+a.status+' client '+client);
-  const cookie=a.headers.get('set-cookie').split(';')[0],html=await a.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)?.[1];
-  if(!csrf)throw Error('CSRF token missing');
-  const values={account_key:key,csrf,decision:'allow'};
-  check((await form('/oauth/authorize',values,cookie,{origin:'null','sec-fetch-site':'cross-site'})).status===403,'cross-site null origin rejected');
-  check((await form('/oauth/authorize',values,undefined,{origin:'null','sec-fetch-site':'same-origin'})).status===400,'null origin without consent cookie rejected');
-  const c=await form('/oauth/authorize',values,cookie,{origin:'null','sec-fetch-site':'same-origin'});
+  const html=await a.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)?.[1],transaction=html.match(/name="transaction" value="([^"]+)"/)?.[1];
+  check(!!csrf&&!!transaction&&!a.headers.has('set-cookie'),'OAuth page contains independent signed transaction and requires no cookie');
+  const values={account_key:key,csrf,transaction,decision:'allow'};
+  check((await form('/oauth/authorize',values,undefined,{origin:'null','sec-fetch-site':'cross-site'})).status===403,'cross-site null origin rejected');
+  check((await form('/oauth/authorize',{account_key:key,csrf,decision:'allow'},undefined,{origin:'null','sec-fetch-site':'same-origin'})).status===400,'missing signed transaction rejected');
+  check((await form('/oauth/authorize',{...values,transaction:'x'+transaction},undefined,{origin,'sec-fetch-site':'same-origin'})).status===400,'tampered signed transaction rejected');
+  const second=await call('/oauth/authorize?'+new URLSearchParams({...q,state:'second-tab'}));
+  check(second.status===200&&(await second.text()).includes('name="transaction"'),'parallel authorization page opened');
+  const c=await form('/oauth/authorize',values,undefined,{origin:'null','sec-fetch-site':'same-origin'});
+  check((await form('/oauth/authorize',values,undefined,{origin:'null','sec-fetch-site':'same-origin'})).status===400,'consent replay rejected');
   if(c.status!==303)throw Error('Consent HTTP '+c.status);
   const target=new URL(c.headers.get('location'));
   check(target.origin==='https://chatgpt.com'&&target.searchParams.get('iss')===origin&&target.searchParams.get('state')===q.state,'OAuth exact redirect and issuer');
@@ -33,10 +37,10 @@ async function connect(key,scope,client='coahos-chatgpt'){
 try{
   step='version';let health;
   for(let i=0;i<30;i++){
-    try{const r=await call('/health');if(r.ok){health=await r.json();if(health.version==='0.1.2')break;}}catch{}
+    try{const r=await call('/health');if(r.ok){health=await r.json();if(health.version==='0.1.3')break;}}catch{}
     await new Promise(resolve=>setTimeout(resolve,3000));
   }
-  check(health?.version==='0.1.2'&&health.tools===27,'public production 0.1.2 health and native engine');
+  check(health?.version==='0.1.3'&&health.tools===27,'public production 0.1.3 health and native engine');
   const p=await call('/');check(p.status===200&&(await p.text()).includes('Create a cloud account'),'public dashboard');
   const md=await (await call('/.well-known/oauth-protected-resource/mcp')).json();check(md.resource===resource&&md.authorization_servers.includes(origin),'resource metadata');
   const om=await (await call('/.well-known/oauth-authorization-server')).json();check(om.issuer===origin&&om.code_challenge_methods_supported.includes('S256'),'authorization metadata');

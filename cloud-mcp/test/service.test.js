@@ -40,19 +40,30 @@ async function fixture(t){
     const q={response_type:'code',client_id:client,redirect_uri:callback,resource,scope,state:'synthetic-state',code_challenge:challenge,code_challenge_method:'S256'};
     const a=await request('/oauth/authorize?'+new URLSearchParams(q),{headers:{origin:'https://chatgpt.com'}});assert.equal(a.status,200);
     assert.equal(a.headers.get('referrer-policy'),'same-origin');
-    const cookie=a.headers.get('set-cookie').split(';')[0],html=await a.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
-    const values={account_key:key,csrf,decision:'allow'};
-    const forbidden=await form('/oauth/authorize',values,cookie,{origin:'https://evil.invalid','sec-fetch-site':'cross-site'});
+    assert.equal(a.headers.get('set-cookie'),null);
+    const html=await a.text(),csrf=html.match(/name="csrf" value="([^"]+)"/)[1];
+    const transaction=html.match(/name="transaction" value="([^"]+)"/)[1];
+    const values={account_key:key,csrf,transaction,decision:'allow'};
+    const forbidden=await form('/oauth/authorize',values,undefined,{origin:'https://evil.invalid','sec-fetch-site':'cross-site'});
     assert.equal(forbidden.status,403);
-    const nullCross=await form('/oauth/authorize',values,cookie,{origin:'null','sec-fetch-site':'cross-site'});
+    const nullCross=await form('/oauth/authorize',values,undefined,{origin:'null','sec-fetch-site':'cross-site'});
     assert.equal(nullCross.status,403);
-    const nullUnverified=await form('/oauth/authorize',values,cookie,{origin:'null'});
+    const nullUnverified=await form('/oauth/authorize',values,undefined,{origin:'null'});
     assert.equal(nullUnverified.status,403);
-    const noCookie=await form('/oauth/authorize',values,undefined,{origin:'null','sec-fetch-site':'same-origin'});
-    assert.equal(noCookie.status,400);
-    const wrongCsrf=await form('/oauth/authorize',{...values,csrf:'incorrect'},cookie,{origin:'null','sec-fetch-site':'same-origin'});
+    const noProof=await form('/oauth/authorize',{account_key:key,csrf,decision:'allow'},undefined,{origin:'null','sec-fetch-site':'same-origin'});
+    assert.equal(noProof.status,400);
+    const tampered=await form('/oauth/authorize',{...values,transaction:'x'+transaction},undefined,{origin:browserOrigin,'sec-fetch-site':'same-origin'});
+    assert.equal(tampered.status,400);
+    const wrongCsrf=await form('/oauth/authorize',{...values,csrf:'incorrect'},undefined,{origin:'null','sec-fetch-site':'same-origin'});
     assert.equal(wrongCsrf.status,400);
-    const c=await form('/oauth/authorize',values,cookie,{origin:browserOrigin,'sec-fetch-site':'same-origin'});
+    // Simulate a second authorization popup, followed by submission of the
+    // FIRST page. Neither page has nor needs an OAuth cookie.
+    const second=await request('/oauth/authorize?'+new URLSearchParams({...q,state:'second-tab'}));
+    assert.equal(second.status,200);assert.equal(second.headers.get('set-cookie'),null);
+    const secondHtml=await second.text();
+    assert.notEqual(secondHtml.match(/name="transaction" value="([^"]+)"/)[1],transaction);
+    const c=await form('/oauth/authorize',values,undefined,{origin:browserOrigin,'sec-fetch-site':'same-origin'});
+    assert.equal((await form('/oauth/authorize',values,undefined,{origin:browserOrigin,'sec-fetch-site':'same-origin'})).status,400);
     assert.equal(c.status,303);const target=new URL(c.headers.get('location'));assert.equal(target.origin,'https://chatgpt.com');assert.equal(target.searchParams.get('iss'),origin);assert.equal(target.searchParams.get('state'),'synthetic-state');
     return {client_id:client,grant_type:'authorization_code',code:target.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback,resource};
   }
@@ -146,4 +157,21 @@ test('null and foreign origins never gain account or MCP access',async t=>{
     assert.equal((await f.form('/oauth/token',{grant_type:'authorization_code'},undefined,{origin,'sec-fetch-site':'same-origin'})).status,403);
   }
   assert.equal((await f.request('/.well-known/oauth-authorization-server',{headers:{origin:'https://chatgpt.com'}})).status,200);
+});
+
+test('authorization forms survive missing cookies and reject expired, cancelled or mixed-tab transactions',async()=>{
+  let now=Date.now();const store=new MemoryStore(),auth=createAuth(store,{origin,secret:randomBytes(32).toString('hex'),clock:()=>now});
+  const key=(await auth.createAccount('Synthetic browser')).account_key;
+  const verifier=randomBytes(32).toString('base64url');
+  const q={response_type:'code',client_id:client,redirect_uri:callback,resource,scope:'training:read',state:'first',code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'};
+  const a=await auth.begin(q),b=await auth.begin({...q,state:'second'});
+  const req={headers:{origin,'sec-fetch-site':'same-origin'}};
+  const form=(tx,decision='allow')=>({transaction:tx.transaction,csrf:tx.nonce,account_key:key,decision});
+  await assert.rejects(auth.consent(req,{...form(a),csrf:b.nonce}),/verification failed/);
+  const cancel=new URL(await auth.consent(req,form(b,'deny')));assert.equal(cancel.searchParams.get('error'),'access_denied');
+  await assert.rejects(auth.consent(req,form(b)),/already used/);
+  const allowed=new URL(await auth.consent(req,form(a)));assert.equal(allowed.searchParams.get('state'),'first');
+  const tokens=await auth.exchange({client_id:client,resource,grant_type:'authorization_code',code:allowed.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback});assert.ok(tokens.access_token);
+  const expired=await auth.begin(q);now+=16*60000;
+  await assert.rejects(auth.consent(req,form(expired)),/expired/i);
 });
