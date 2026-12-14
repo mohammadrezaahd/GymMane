@@ -10,6 +10,7 @@ import '../models/workout.dart';
 import '../services/active_routine.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import 'next_routine_review.dart';
 
 String _duration(int ms) {
   final seconds = ms ~/ 1000;
@@ -113,7 +114,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
     if (mounted) _transition(() => r.finish(DateTime.now().millisecondsSinceEpoch));
   }
 
-  void _mainAction() {
+  Future<void> _mainAction() async {
     final r = run;
     if (r == null || _saving) return;
     switch (r.phase) {
@@ -130,8 +131,11 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
       case RoutineRunPhase.finished:
         setState(() => _saving = true);
         try {
-          if (!fit.saveActiveRoutine() && mounted) {
-            setState(() { _saving = false; _error = t.coahosCopy(CoahosCopy.couldNotSaveThisLogYourRecordingIs); });
+          final plan = await reviewNextRoutine(context, r.toSession());
+          if (!mounted) return;
+          if (plan == null) { setState(() => _saving = false); return; }
+          if (!fit.saveActiveRoutine(nextPlan: plan) && mounted) {
+            setState(() { _saving = false; _error = 'Unable to save. The routine may have changed; review again.'; });
           }
         } catch (error) {
           if (mounted) setState(() { _saving = false; _error = 'Unable to save: $error'; });

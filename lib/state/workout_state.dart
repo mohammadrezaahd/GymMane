@@ -334,14 +334,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     goHome();
   }
 
-  bool saveActiveRoutine() {
+  bool saveActiveRoutine({NextRoutinePlan? nextPlan}) {
     final run = activeRoutineRun;
     if (run == null || run.phase != RoutineRunPhase.finished || run.actuals.isEmpty) return false;
     final entry = run.toSession();
     // Clear the draft before the history persistence call, so both mutations
     // are serialized in the same store write. Roll back on validation failure.
     activeRoutineRun = null;
-    if (!saveStructuredWorkout(entry)) {
+    if (!saveStructuredWorkout(entry, nextPlan: nextPlan)) {
       activeRoutineRun = run;
       return false;
     }
@@ -2184,7 +2184,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
 
   /// Insert or replace a confirmed routine log in the native workout history.
   /// Backfilling a day does not advance the current rotation or start a session.
-  bool saveStructuredWorkout(LoggedSession entry, {LoggedSession? replacing}) {
+  bool saveStructuredWorkout(LoggedSession entry, {LoggedSession? replacing, NextRoutinePlan? nextPlan}) {
     final details = entry.routineLog;
     if (details == null || entry.routineId == null || entry.exercises.isEmpty ||
         details.day.isAfter(_dayKey(DateTime.now())) || entry.durationSec < 0 ||
@@ -2198,6 +2198,10 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       }
     }
     if (details.missed.any((m) => !sequences.add(m.target.sequence))) return false;
+    final nextRoutine = nextPlan == null ? null : routineById(entry.routineId!);
+    if (nextPlan != null && (replacing != null || nextRoutine == null ||
+        !nextPlan.matches(nextRoutine) ||
+        nextPlan.changes.keys.any((slot) => !nextRoutine.exerciseIds.contains(slot)))) return false;
     if (replacing != null) {
       final index = sessions.indexOf(replacing);
       if (index < 0 || replacing.routineLog == null || replacing.routineId != entry.routineId) return false;
@@ -2215,6 +2219,13 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     } else {
       if (routineById(entry.routineId!) == null) return false;
       sessions.add(entry);
+    }
+    if (nextPlan != null && nextRoutine != null) {
+      for (final change in nextPlan.changes.entries) {
+        nextRoutine.plan[change.key] = List.of(change.value);
+        final count = change.value.where((p) => p.kind != SetKind.warmup).length;
+        nextRoutine.sets[change.key] = count == 0 ? change.value.length : count;
+      }
     }
     sessions.sort((a, b) => a.date.compareTo(b.date));
     persistNow();

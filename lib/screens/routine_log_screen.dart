@@ -6,6 +6,8 @@ import '../models/workout.dart';
 import '../services/routine_log.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
+import '../services/next_routine_plan.dart';
+import 'next_routine_review.dart';
 
 String _number(num value) => value == value.round() ? value.round().toString() : value.toString();
 String _date(BuildContext context, DateTime day) => MaterialLocalizations.of(context).formatFullDate(day);
@@ -430,7 +432,14 @@ class _LogEditorState extends State<_LogEditor> {
         previousAnchor: widget.original?.date,
         timing: widget.original?.routineLog?.timing,
       );
-      if (!fit.saveStructuredWorkout(entry, replacing: widget.original)) {
+      NextRoutinePlan? nextPlan;
+      // Editing historical logs must never modify the next workout.
+      if (widget.original == null && DateUtils.isSameDay(_day, DateTime.now())) {
+        nextPlan = await reviewNextRoutine(context, entry);
+        if (!mounted) return;
+        if (nextPlan == null) { setState(() => _saving = false); return; }
+      }
+      if (!fit.saveStructuredWorkout(entry, replacing: widget.original, nextPlan: nextPlan)) {
         setState(() { _saving = false; _error = 'The log could not be saved. Reopen it and try again.'; });
         return;
       }

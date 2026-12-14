@@ -1,0 +1,39 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:gymmane/models/workout.dart';
+import 'package:gymmane/services/next_routine_plan.dart';
+import 'package:gymmane/services/routine_log.dart';
+import 'package:gymmane/state/fit_state.dart';
+
+void main() {
+  test('future changes affect only chosen slots, never historical targets or actuals', () {
+    final state = FitState();
+    addTearDown(state.dispose);
+    final ex = state.allExercises.firstWhere((e) => e.mode.isEmpty);
+    final id = state.createRoutine('Power');
+    final routine = state.routineById(id)!;
+    final slot2 = '${ex.id}#2';
+    routine.exerciseIds.addAll([ex.id, slot2]);
+    routine.plan[ex.id] = [const PlannedSet(reps: 5, weightKg: 80)];
+    routine.plan[slot2] = [const PlannedSet(reps: 4, weightKg: 90)];
+    routine.exerciseGroups.add(RoutineExerciseGroup('g', 'Repeat', [ex.id], rounds: 2));
+    final targets = routineLogTargets(routine, exerciseById: state.exerciseById, modeOf: state.modeOf, setCount: (_) => 1);
+    final actuals = {for (final target in targets) target.sequence: routineLogActual(target, reps: 6, weightKg: 82)!};
+    final log = buildRoutineLog(routineId: id, templateName: 'Power', day: DateTime.now(), targets: targets, actuals: actuals, skipped: {});
+    final original = jsonEncode(log.toJson());
+    final draft = NextPlanDraft(routine, log, exerciseName: (_) => ex.name, modeOf: state.modeOf, setCount: (_) => 1);
+    expect(draft.rows.length, 2);
+    expect(draft.rows.first.actuals.length, 2);
+    expect(draft.rows.first.rounds, 2);
+    draft.set(draft.rows.first, const PlannedSet(reps: 5, weightKg: 85));
+    expect(draft.result(keepAll: true).changes, isEmpty);
+    expect(draft.changedCount, 1);
+    expect(state.saveStructuredWorkout(log, nextPlan: draft.result()), isTrue);
+    expect(routine.plan[ex.id]!.single.weightKg, 85);
+    expect(routine.plan[slot2]!.single.weightKg, 90);
+    expect(jsonEncode(state.sessions.single.toJson()), original);
+    expect(targets.first.plan.weightKg, 80);
+    expect(state.saveStructuredWorkout(log, nextPlan: draft.result()), isFalse);
+    expect(state.sessions.length, 1);
+  });
+}

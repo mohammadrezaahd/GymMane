@@ -47,6 +47,7 @@ import '../services/workout_import.dart';
 import '../services/active_routine.dart';
 import '../services/routine_log.dart';
 import '../services/structured_routine_io.dart';
+import '../services/next_routine_plan.dart';
 
 part 'awards_state.dart';
 part 'circuit_state.dart';
