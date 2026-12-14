@@ -31,7 +31,7 @@ function parseToken(token,kind) {
 }
 function tokenValue(kind,id,grant){return kind+'_'+id+'.'+grant+'.'+random();}
 export const htmlEscape = value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100}){
+export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100,web=false}){
   if(typeof secret!=='string'||secret.length<32)throw Error('Missing private storage key');
   const resource=origin+'/mcp', metadata=origin+'/.well-known/oauth-protected-resource/mcp';
   // Domain-separated MAC key derived from the runtime storage credential.
@@ -63,8 +63,45 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
   }
   async function accountFromRequest(req){
     const h=req.headers.authorization;
-    if(typeof h!=='string'||!h.startsWith('Account '))bad('Account key required.','unauthorized',401);
-    return accountFromKey(h.slice(8));
+    if(typeof h==='string'&&h.startsWith('Account '))return accountFromKey(h.slice(8));
+    if(web&&h===undefined){const a=await browserAccount(req);if(a)return a;}
+    bad('Sign in to your account.','unauthorized',401);
+  }
+  const webCookie='__Host-coahos-web';
+  const webFormat=/^ws_([a-f0-9]{64})\.([a-f0-9]{32})\.([A-Za-z0-9_-]{43})$/;
+  function webCredential(req){
+    if(!web)return null;
+    const entries=String(req.headers.cookie??'').split(';').map(x=>x.trim()).filter(x=>x.startsWith(webCookie+'='));
+    if(entries.length!==1)return null;
+    const raw=entries[0].slice(webCookie.length+1),m=webFormat.exec(raw);
+    return m?{raw,account:m[1],session:m[2]}:null;
+  }
+  async function browserAccount(req){
+    const p=webCredential(req);if(!p)return null;
+    const a=await getAccount(p.account),s=a?.webSessions?.[p.session];
+    return s&&s.origin===origin&&s.exp>clock()&&same(s.digest,hash(p.raw))?a:null;
+  }
+  async function startBrowserSession(accountKey){
+    if(!web)bad('Web login unavailable.', 'invalid_request',404);
+    const a=await accountFromKey(accountKey),session=randomBytes(16).toString('hex');
+    const raw='ws_'+a.id+'.'+session+'.'+random(),exp=clock()+30*86400000;
+    await change(store,accountPath(a.id),old=>{
+      if(!old||old.disabled)bad('Account unavailable.','unauthorized',401);
+      const sessions=Object.fromEntries(Object.entries(old.webSessions??{}).filter(([,v])=>v.exp>clock()));
+      if(Object.keys(sessions).length>=16)bad('Too many active web sessions. Sign out from another browser first.','temporarily_unavailable',429);
+      sessions[session]={digest:hash(raw),origin,exp};
+      return {...old,webSessions:sessions};
+    });
+    return webCookie+'='+raw+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000';
+  }
+  async function endBrowserSession(req){
+    const p=webCredential(req);
+    if(p)await change(store,accountPath(p.account),old=>{
+      const s=old?.webSessions?.[p.session];
+      if(!s||s.origin!==origin||!same(s.digest,hash(p.raw)))return undefined;
+      const sessions={...old.webSessions};delete sessions[p.session];return {...old,webSessions:sessions};
+    });
+    return webCookie+'=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0';
   }
   function authChallenge(scope,invalid=true){
     return 'Bearer resource_metadata="'+metadata+'", scope="'+scope+'", error="'+
@@ -103,20 +140,20 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
       clientVerifiedUntil=clock()+5*60000;
     }catch{bad('ChatGPT client metadata could not be verified.','temporarily_unavailable',503);}
   }
-  async function begin(query){
+  async function begin(query,browser=null){
     const cid=client(query.client_id);
     const state=query.state;
     if(query.response_type!=='code'||query.redirect_uri!==CALLBACK||query.resource!==resource||
       query.code_challenge_method!=='S256'||typeof query.code_challenge!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(query.code_challenge)||
       typeof state!=='string'||state.length<1||state.length>512)bad();
     await verifyClient(cid);
-    const tx={client:cid,redirect:CALLBACK,resource,challenge:query.code_challenge,state,scopes:scopes(query.scope),nonce:random(),exp:clock()+15*60000};
+    const tx={client:cid,redirect:CALLBACK,resource,challenge:query.code_challenge,state,scopes:scopes(query.scope),nonce:random(),exp:clock()+15*60000,...(web&&browser?{browserAccount:browser.id}:{})};
     // This is a credential-entry form, not a cookie-authenticated session.
     // Bind each tab to its own MAC-protected transaction rather than a shared
     // browser cookie that may be blocked or overwritten by another OAuth tab.
     const transaction=seal(tx);
     const grants=tx.scopes.map(s=>s===READ?'Read your exercise, routine and workout data':'Create and edit your training data');
-    return {transaction,nonce:tx.nonce,grants};
+    return {transaction,nonce:tx.nonce,grants,accountLabel:tx.browserAccount?browser.label:null};
   }
   function redirect(tx,params){
     const url=new URL(tx.redirect);
@@ -137,7 +174,8 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
       return redirect(tx,{error:'access_denied'});
     }
     if(form.decision!=='allow')bad();
-    const a=await accountFromKey(form.account_key);
+    const a=tx.browserAccount?await browserAccount(req):await accountFromKey(form.account_key);
+    if(!a||(tx.browserAccount&&a.id!==tx.browserAccount))bad('The signed-in account changed. Start the connection again.','access_denied',401);
     const today=day(clock());
     await change(store,accountPath(a.id),old=>{
       if(!old||old.disabled)bad('Account unavailable.','access_denied',401);
@@ -236,5 +274,5 @@ export function createAuth(store,{origin,secret,clock=Date.now,maxAccounts=100})
     });
     return id;
   }
-  return {createAccount,disableAccount,accountFromKey,accountFromRequest,protectedMetadata,authorizationMetadata,begin,consent,exchange,principal,revoke,revokeAll,authChallenge};
+  return {createAccount,disableAccount,accountFromKey,accountFromRequest,browserAccount,startBrowserSession,endBrowserSession,protectedMetadata,authorizationMetadata,begin,consent,exchange,principal,revoke,revokeAll,authChallenge};
 }

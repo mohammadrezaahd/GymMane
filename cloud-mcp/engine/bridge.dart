@@ -20,12 +20,12 @@ String id(Object? value, String field) {
   if(value is! String || value.trim().isEmpty || value.length>300) fail('Invalid '+field);
   return value;
 }
-void validateState(Json s) {
+void validateState(Json s, {bool web = false}) {
   if(s['coahos']=='routine-bundle') fail('This is a routine bundle, not a full native JSON backup.');
   if(!s.containsKey('routines') || !s.containsKey('sessions') || !s.containsKey('custom')) {
     fail('Select a full native coahOS JSON backup containing routines, sessions and custom exercises.');
   }
-  if(s['live']!=null || s['activeRoutine']!=null) fail('Finish or discard the active workout before transferring a backup.');
+  if(!web && (s['live']!=null || s['activeRoutine']!=null)) fail('Finish or discard the active workout before transferring a backup.');
   final exercises = <String>{for(final e in mcpCatalog) e['id'] as String};
   final custom = <String>{};
   for(final value in list(s['custom'],'custom',10000)) {
@@ -39,7 +39,11 @@ void validateState(Json s) {
   for(final value in list(s['routines'],'routines',5000)) {
     final r=object(value,'routine');
     if(!routines.add(id(r['id'],'routine ID'))) fail('Duplicate routine ID.');
-    try { validateRoutineJson(r); } on FormatException catch(e) {fail(e.message);}
+    if(!(web && r['ex'] is List && (r['ex'] as List).isEmpty)){
+      try { validateRoutineJson(r); } on FormatException catch(e) {fail(e.message);}
+    } else {
+      id(r['n'],'routine name');
+    }
     for(final slot in r['ex'] as List) {
       if(!exercises.contains((slot as String).split('#').first)) fail('Routine contains an unknown exercise: '+slot);
     }
@@ -73,8 +77,8 @@ Future<void> main(List<String> args) async {
   try {
     final input=object(jsonDecode(await utf8.decoder.bind(stdin).join()),'request');
     final state=object(input['state'],'state');
-    if(input['op']=='validate') {
-      validateState(state); stdout.write(jsonEncode({'ok':true})); return;
+    if(input['op']=='validate' || input['op']=='validate-web') {
+      validateState(state,web:input['op']=='validate-web'); stdout.write(jsonEncode({'ok':true})); return;
     }
     final rev=input['revision'];
     if(rev is! int || rev<1) fail('Invalid revision.');

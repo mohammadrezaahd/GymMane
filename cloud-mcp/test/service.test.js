@@ -18,9 +18,9 @@ class MemoryStore {
 const origin='https://coahos-mcp.vercel.app',resource=origin+'/mcp';
 const client='coahos-chatgpt',callback='https://chatgpt.com/connector_platform_oauth_redirect';
 const synthetic=()=>({onboarded:true,custom:[],routines:[{id:'r-fixture',n:'Test Strength',ex:['EIeI8Vf'],p:{EIeI8Vf:[{r:8,w:40,eq:'bar'}]}}],sessions:[],weeklyPlan:{'1':'r-fixture'},bodyweight:[],notes:[{id:'unrelated',n:'Private synthetic note'}]});
-async function fixture(t){
-  const store=new MemoryStore(),auth=createAuth(store,{origin,secret:randomBytes(32).toString('hex')});
-  const handle=createService({store,auth,engine:nativeEngine,tools:toolList,origin});
+async function fixture(t,web=false){
+  const store=new MemoryStore(),auth=createAuth(store,{origin,secret:randomBytes(32).toString('hex'),web});
+  const handle=createService({store,auth,engine:nativeEngine,tools:toolList,origin,web});
   const server=createServer(handle);
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   t.after(()=>new Promise(resolve=>server.close(resolve)));
@@ -176,4 +176,44 @@ test('authorization forms survive missing cookies and reject expired, cancelled 
   const tokens=await auth.exchange({client_id:client,resource,grant_type:'authorization_code',code:allowed.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback});assert.ok(tokens.access_token);
   const expired=await auth.begin(q);now+=16*60000;
   await assert.rejects(auth.consent(req,form(expired)),/expired/i);
+});
+
+test('unified web sessions use existing accounts and revision-CAS; stale tabs and cross-site writes fail',async t=>{
+  const f=await fixture(t,true),a=await f.create('Web QA A'),b=await f.create('Web QA B');
+  const login=async key=>{
+    const r=await f.form('/api/handler?route=web/login',{account_key:key},undefined,{origin,'sec-fetch-site':'same-origin'});
+    assert.equal(r.status,303);assert.equal(r.headers.get('location'),'/');
+    const cookie=r.headers.get('set-cookie');
+    assert.match(cookie,/Secure; HttpOnly; SameSite=Lax; Path=\//);return cookie.split(';')[0];
+  };
+  const cookieA=await login(a),cookieB=await login(b);
+  const read=(route,cookie)=>f.request('/api/handler?route=web/'+route,{headers:cookie?{cookie}:{}});
+  assert.equal((await read('state')).status,401);
+  const sa=await (await read('session',cookieA)).json(),sb=await (await read('session',cookieB)).json();
+  assert.notEqual(sa.account_id,sb.account_id);
+  const put=(cookie,account,rev,state,o=origin)=>f.request('/api/handler?route=web/state',{method:'PUT',headers:{cookie,origin:o,'sec-fetch-site':o===origin?'same-origin':'cross-site','content-type':'application/json','x-coahos-account':account,'x-gymmane-base-rev':String(rev)},body:JSON.stringify(state)});
+  assert.equal((await put(cookieA,sa.account_id,1,synthetic(),'https://evil.invalid')).status,403);
+  assert.equal((await put(cookieB,sa.account_id,1,synthetic())).status,409);
+  assert.equal((await put(cookieA,sa.account_id,1,synthetic())).status,200);
+  assert.equal((await put(cookieA,sa.account_id,1,synthetic())).status,409);
+  const mcpToken=(await f.connect(a)).access_token;
+  assert.equal((await f.tool('list_routines',{},mcpToken)).structuredContent.routines[0].name,'Test Strength');
+  assert.equal((await (await read('state',cookieB)).json()).routines.length,0);
+  assert.equal((await f.request('/account/status',{headers:{cookie:cookieA}})).status,200);
+  const revoke=await f.form('/api/handler?route=web/logout',{},cookieA,{origin,'sec-fetch-site':'same-origin'});
+  assert.equal(revoke.status,303);assert.equal((await read('state',cookieA)).status,401);
+});
+test('signed-in web OAuth consent is bound to the displayed account',async()=>{
+  const store=new MemoryStore(),auth=createAuth(store,{origin,secret:randomBytes(32).toString('hex'),web:true});
+  const a=await auth.createAccount('A'),b=await auth.createAccount('B');
+  const ca=(await auth.startBrowserSession(a.account_key)).split(';')[0],cb=(await auth.startBrowserSession(b.account_key)).split(';')[0];
+  const req=cookie=>({headers:{cookie,origin,'sec-fetch-site':'same-origin'}});
+  const verifier=randomBytes(32).toString('base64url');
+  const q={response_type:'code',client_id:client,redirect_uri:callback,resource,scope:'training:read',state:'browser-bound',code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'};
+  const tx=await auth.begin(q,await auth.browserAccount(req(ca)));
+  const form={transaction:tx.transaction,csrf:tx.nonce,decision:'allow'};
+  await assert.rejects(auth.consent(req(cb),form),/account changed/);
+  const redirect=new URL(await auth.consent(req(ca),form));
+  const result=await auth.exchange({client_id:client,resource,grant_type:'authorization_code',code:redirect.searchParams.get('code'),code_verifier:verifier,redirect_uri:callback});
+  assert.equal((await auth.principal({headers:{authorization:'Bearer '+result.access_token}})).id,a.account_id);
 });
