@@ -25,7 +25,8 @@ function urlQuery(req,origin){
   }
   const exact={'/mcp':'mcp','/.well-known/oauth-protected-resource':'resource','/.well-known/oauth-protected-resource/mcp':'resource',
     '/.well-known/oauth-authorization-server':'metadata','/oauth/authorize':'authorize','/oauth/token':'token','/oauth/revoke':'revoke','/health':'health'};
-  const route=exact[url.pathname]??(url.pathname.startsWith('/account/')?url.pathname.slice(1):out.route);
+  const webPaths={'/account':'web/account','/login':'web/login','/signup':'web/signup','/logout':'web/logout','/api/cloud/session':'web/session','/api/state':'web/state','/api/rev':'web/rev','/api/info':'web/info'};
+  const route=exact[url.pathname]??webPaths[url.pathname]??(url.pathname.startsWith('/account/')?url.pathname.slice(1):out.route);
   return {route,query:out};
 }
 async function raw(req,max){
@@ -99,7 +100,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
     if(msg.params!==undefined&&!plain(msg.params))return json(res,rpcError(id,-32602,'Invalid params.'));
     const p=msg.params??{};
     if(msg.method==='initialize')return json(res,rpc(id,{protocolVersion:PROTOCOLS.includes(p.protocolVersion)?p.protocolVersion:PROTOCOLS[0],
-      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.2.0'},
+      capabilities:{tools:{}},serverInfo:{name:'coahos-training-cloud',version:'0.2.1'},
       instructions:'Use only the authorized account. Search exercises before creating. Read the current revision before writes and re-read on conflicts. Loads are in kg. Record only actual completed sets, never invent historical dates, times or weights. A write updates the same private state used by the signed-in coahOS Web app; Android backup transfer remains manual until native sync is enabled.'}));
     if(msg.method==='ping')return json(res,rpc(id,{}));
     if(msg.method==='tools/list')return json(res,rpc(id,{tools}));
@@ -216,7 +217,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
         requireMethod(req,res,'GET');
         const native=await engine(null,['tools']);await store.read('limits/signup.json');
         if(!Array.isArray(native)||native.length!==tools.length)throw Error('Native health check failed');
-        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.2.0'});
+        return json(res,{ok:true,service:'coahos-mcp',tools:native.length,storage:'private-consistent',version:'0.2.1'});
       }
       if(route==='resource'||route==='metadata'){
         requireMethod(req,res,'GET');return json(res,route==='resource'?auth.protectedMetadata():auth.authorizationMetadata());
@@ -256,7 +257,7 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
         const ip=String(req.headers['x-vercel-forwarded-for']??req.socket?.remoteAddress??'unknown').slice(0,128);
         return json(res,await auth.createAccount(input.label,ip),201);
       }
-      if(web&&route.startsWith('account/')&&req.method!=='GET'&&req.headers.authorization===undefined&&requestOrigin!==origin)bad('Forbidden web origin.',403);
+      if(web&&typeof route==='string'&&route.startsWith('account/')&&req.method!=='GET'&&req.headers.authorization===undefined&&requestOrigin!==origin)bad('Forbidden web origin.',403);
       if(route==='account/delete'){
         requireMethod(req,res,'POST');
         const input=await body(req,'json',4096);
@@ -271,6 +272,10 @@ export function createService({store,auth,engine,tools,origin,clock=Date.now,web
       }
       if(['account/status','account/import','account/export','account/revoke'].includes(route)){
         const account=await auth.accountFromRequest(req);
+        if(web&&req.headers.authorization===undefined){
+          const tab=req.headers['x-coahos-account'];
+          if((tab!==undefined&&tab!==account.id)||(req.method!=='GET'&&tab!==account.id))bad('The signed-in account changed. Reload this tab.',409,'account_changed');
+        }
         if(route==='account/revoke'){
           requireMethod(req,res,'POST');await auth.revokeAll(account.id);return json(res,{ok:true});
         }

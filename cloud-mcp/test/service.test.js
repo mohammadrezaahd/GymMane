@@ -200,6 +200,12 @@ test('unified web sessions use existing accounts and revision-CAS; stale tabs an
   assert.equal((await f.tool('list_routines',{},mcpToken)).structuredContent.routines[0].name,'Test Strength');
   assert.equal((await (await read('state',cookieB)).json()).routines.length,0);
   assert.equal((await f.request('/account/status',{headers:{cookie:cookieA}})).status,200);
+  assert.equal((await f.request('/account/status',{headers:{cookie:cookieB,'x-coahos-account':sa.account_id}})).status,409);
+  assert.equal((await f.api('/account/revoke','POST',{},undefined)).status,403);
+  const stale=await f.request('/account/revoke',{method:'POST',headers:{cookie:cookieB,origin,'x-coahos-account':sa.account_id,'content-type':'application/json'},body:'{}'});
+  assert.equal(stale.status,409);
+  const fresh=await f.request('/account/revoke',{method:'POST',headers:{cookie:cookieB,origin,'x-coahos-account':sb.account_id,'content-type':'application/json'},body:'{}'});
+  assert.equal(fresh.status,200);
   const revoke=await f.form('/api/handler?route=web/logout',{},cookieA,{origin,'sec-fetch-site':'same-origin'});
   assert.equal(revoke.status,303);assert.equal((await read('state',cookieA)).status,401);
 });

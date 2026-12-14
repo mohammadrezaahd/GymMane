@@ -33,6 +33,13 @@ class ServerLink extends ChangeNotifier {
 
   void openCloudAccount() => net.openCloudAccount();
   void reloadCloud() => net.reloadCloud();
+  void discardDraftAndReload() {
+    if (_sending) return;
+    _pending = null;
+    _recovery = null;
+    net.clearCloudDraft();
+    net.reloadCloud();
+  }
   void beforeLeave(void Function() callback) => net.beforeLeave(callback);
   void downloadRecovery() {
     final text = _pending ?? _recovery;
@@ -103,6 +110,8 @@ class ServerLink extends ChangeNotifier {
 
   void push(String text) {
     if (!available || (text == remoteText && _pending == null)) return;
+    // A recovery from another revision is immutable until explicitly resolved.
+    if (cloud && (conflicted || authExpired) && _recovery != null) return;
     _pending = text;
     if (cloud) {
       _saveDraft(text, rev);
@@ -152,7 +161,11 @@ class ServerLink extends ChangeNotifier {
         if (cloud && (r.status == 409 || r.status == 401 || r.status == 403 || r.status == 400 || r.status == 413)) {
           _pending ??= text;
           _saveDraft(_pending!, rev);
-          authExpired = r.status == 401 || r.status == 403;
+          String? error;
+          try {
+            error = (jsonDecode(utf8.decode(r.bytes!)) as Map)['error'] as String?;
+          } catch (_) {}
+          authExpired = r.status == 401 || r.status == 403 || error == 'account_changed';
           conflicted = !authExpired;
           _setOnline(true);
           notifyListeners();
@@ -177,7 +190,7 @@ class ServerLink extends ChangeNotifier {
   }
 
   Future<void> check() async {
-    if (!available || busy) return;
+    if (!available || busy || (cloud && (conflicted || authExpired))) return;
     final r = await net.send('GET', 'api/rev');
     if (!r.ok) {
       if (cloud && (r.status == 401 || r.status == 403 || r.status == 409)) {

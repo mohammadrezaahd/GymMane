@@ -179,13 +179,31 @@ class _CloudFrame extends StatelessWidget {
                           style: Theme.of(context).textTheme.labelSmall),
                       if (link.hasRecovery && (warning || link.busy))
                         TextButton(onPressed: link.downloadRecovery, child: const Text('Export draft')),
-                      if (link.remoteAvailable || link.conflicted)
+                      if (link.remoteAvailable && !link.conflicted)
                         TextButton(
                           onPressed: () {
                             fit.flushPendingSave();
-                            if (link.conflicted || !link.busy) link.reloadCloud();
+                            if (!link.busy) link.reloadCloud();
                           },
                           child: const Text('Reload'),
+                        ),
+                      if (link.conflicted)
+                        TextButton(
+                          onPressed: () async {
+                            final discard = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: const Text('Discard local draft?'),
+                                content: const Text('Export the draft first if you need these unsaved changes. This reloads the newer cloud copy.'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+                                  TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Discard and reload')),
+                                ],
+                              ),
+                            );
+                            if (discard == true) link.discardDraftAndReload();
+                          },
+                          child: const Text('Resolve conflict'),
                         ),
                       TextButton(
                         onPressed: () {
@@ -199,7 +217,12 @@ class _CloudFrame extends StatelessWidget {
                 ),
               ),
             ),
-            Expanded(child: child),
+            Expanded(
+              child: AbsorbPointer(
+                absorbing: link.conflicted || link.authExpired,
+                child: child,
+              ),
+            ),
           ],
         );
       },

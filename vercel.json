@@ -159,6 +159,15 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/cloud-tools.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
     }
   ]
 }
