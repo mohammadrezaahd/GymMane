@@ -6,8 +6,6 @@ import '../models/workout.dart';
 import '../services/routine_log.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
-import '../services/next_routine_plan.dart';
-import 'next_routine_review.dart';
 import 'routine_progress_screen.dart';
 
 String _number(num value) => value == value.round() ? value.round().toString() : value.toString();
@@ -19,7 +17,7 @@ String _planned(RoutineLogTarget target) {
   return [
     if (p.sec != null) _time(p.sec!)
     else if (p.repsLabel != null) '${p.repsLabel} reps'
-    else 'Target not specified',
+    else t.coahosCopy(CoahosCopy.needsValues),
     if (p.weightKg != null) '${_number(p.weightKg!)} kg' else 'Load open',
     if (p.km != null) '${_number(p.km!)} km',
     if (p.executionMode == ExecutionMode.each) 'Each side',
@@ -329,7 +327,10 @@ class _LogEditor extends StatefulWidget {
 
 class _LogEditorState extends State<_LogEditor> {
   late DateTime _day = DateTime(widget.day.year, widget.day.month, widget.day.day);
-  late final Map<int, LoggedSet> _actuals = widget.original == null ? {} : _savedActuals(widget.original!);
+  late final Map<int, LoggedSet> _actuals = widget.original == null
+      ? prefillRoutineLog(widget.targets) : _savedActuals(widget.original!);
+  String get _readyLabel => widget.original == null
+      ? t.coahosCopy(CoahosCopy.readyToSave) : _filterLabel('Completed');
   late final Set<int> _skipped = {
     for (final m in widget.original?.routineLog?.missed ?? const <RoutineLogMiss>[])
       if (m.skipped) m.target.sequence,
@@ -385,11 +386,6 @@ class _LogEditorState extends State<_LogEditor> {
     _update(() { _actuals[target.sequence] = actual; _skipped.remove(target.sequence); });
   }
 
-  void _useTarget(RoutineLogTarget target) {
-    final actual = actualFromRoutineTarget(target);
-    if (actual != null) _update(() { _actuals[target.sequence] = actual; _skipped.remove(target.sequence); });
-  }
-
   void _skip(RoutineLogTarget target) => _update(() {
     _actuals.remove(target.sequence); _skipped.add(target.sequence);
   });
@@ -398,17 +394,13 @@ class _LogEditorState extends State<_LogEditor> {
     _actuals.remove(target.sequence); _skipped.remove(target.sequence);
   });
 
-  Future<void> _confirmVisible() async {
-    final candidates = _visible.where((t) => !_actuals.containsKey(t.sequence) && !_skipped.contains(t.sequence))
-      .map((t) => (t, actualFromRoutineTarget(t))).where((pair) => pair.$2 != null).toList();
-    if (candidates.isEmpty) return;
-    if (!await _confirm(context, 'Confirm planned values?',
-      'Mark ${candidates.length} currently visible, pending sets as performed exactly as planned? Only use this for sets you actually completed. Open or ranged targets stay pending.', 'Confirm sets')) return;
-    if (mounted) _update(() {
-      for (final (target, actual) in candidates) {
-        _actuals[target.sequence] = actual!;
-      }
-    });
+  void _restoreValues(RoutineLogTarget target) {
+    final value = actualFromRoutineTarget(target);
+    if (value == null) {
+      _edit(target);
+    } else {
+      _update(() { _actuals[target.sequence] = value; _skipped.remove(target.sequence); });
+    }
   }
 
   Future<void> _save() async {
@@ -423,8 +415,13 @@ class _LogEditorState extends State<_LogEditor> {
       setState(() => _error = 'Record at least one completed set before saving.');
       return;
     }
-    if (_pending > 0 && !await _confirm(context, 'Save partial workout?',
-        '$_pending pending sets will be saved as unlogged, not completed. ${_skipped.length} explicitly skipped sets will remain skipped.', 'Save partial')) return;
+    if (_pending > 0) {
+      if (!await _confirm(context, t.coahosCopy(CoahosCopy.savePartialLog),
+        '${_actuals.length} ${t.coahosCopy(CoahosCopy.readyToSave)} · ${_skipped.length} ${_filterLabel('Skipped')} · $_pending ${_filterLabel('Unlogged')}',
+        t.coahosCopy(CoahosCopy.saveLog))) return;
+    } else if (widget.original == null && !await _confirm(context,
+        t.coahosCopy(CoahosCopy.saveWorkoutLog), t.coahosCopy(CoahosCopy.confirmPrefilledLog),
+        t.coahosCopy(CoahosCopy.saveLog))) return;
     if (!mounted) return;
     final duplicate = widget.original == null && fit.sessions.any((s) => s.routineId == widget.routineId && DateUtils.isSameDay(s.day, _day));
     if (duplicate && !await _confirm(context, 'Another workout on this date',
@@ -438,14 +435,7 @@ class _LogEditorState extends State<_LogEditor> {
         previousAnchor: widget.original?.date,
         timing: widget.original?.routineLog?.timing,
       );
-      NextRoutinePlan? nextPlan;
-      // Editing historical logs must never modify the next workout.
-      if (widget.original == null && DateUtils.isSameDay(_day, DateTime.now())) {
-        nextPlan = await reviewNextRoutine(context, entry);
-        if (!mounted) return;
-        if (nextPlan == null) { setState(() => _saving = false); return; }
-      }
-      if (!fit.saveStructuredWorkout(entry, replacing: widget.original, nextPlan: nextPlan)) {
+      if (!fit.saveStructuredWorkout(entry, replacing: widget.original)) {
         setState(() { _saving = false; _error = 'The log could not be saved. Reopen it and try again.'; });
         return;
       }
@@ -460,39 +450,49 @@ class _LogEditorState extends State<_LogEditor> {
     final gc = context.gc;
     final actual = _actuals[target.sequence];
     final skipped = _skipped.contains(target.sequence);
-    final state = actual != null ? 'Completed' : skipped ? 'Skipped' : 'Pending';
-    final tint = actual != null ? gc.sage : skipped ? gc.warn : gc.textSecondary;
+    final state = actual != null ? _readyLabel : skipped ? _filterLabel('Skipped') :
+        t.coahosCopy(CoahosCopy.needsValues);
+    final tint = actual != null ? gc.sage : skipped ? gc.textSecondary : gc.warn;
+    final values = actual != null ? _actual(actual) :
+        skipped ? _filterLabel('Skipped') : _planned(target);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: _Panel(child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 30, child: Text('${target.sequence + 1}', style: TextStyle(color: gc.textSecondary, fontWeight: FontWeight.w700))),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(target.exerciseName, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: gc.text)),
-              const SizedBox(height: 3),
-              Text(_location(target), style: TextStyle(fontSize: 11, color: gc.textSecondary)),
-            ])),
-            const SizedBox(width: 8),
-            Text(_filterLabel(state), style: TextStyle(color: tint, fontSize: 12, fontWeight: FontWeight.w700)),
-          ]),
-          const SizedBox(height: 10),
-          _comparison(context, target, actual),
-          if (target.exerciseNote.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6),
-            child: Text(target.exerciseNote, style: TextStyle(fontSize: 12, color: gc.textSecondary))),
-          if (actual?.note.isNotEmpty == true) Padding(padding: const EdgeInsets.only(top: 6),
-            child: Text(actual!.note, style: TextStyle(fontSize: 12, color: gc.textSecondary))),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 5, children: [
-            if (actual == null && !skipped && actualFromRoutineTarget(target) != null)
-              FilledButton.tonalIcon(onPressed: () => _useTarget(target), icon: const Icon(Icons.check, size: 17), label: Text(t.coahosCopy(CoahosCopy.useTarget))),
-            OutlinedButton.icon(onPressed: () => _edit(target), icon: const Icon(Icons.edit_outlined, size: 16),
-              label: Text(actual == null ? t.coahosCopy(CoahosCopy.enterActual) : t.coahosCopy(CoahosCopy.editActual))),
-            if (actual == null && !skipped) TextButton(onPressed: () => _skip(target), child: Text(t.skip2)),
-            if (actual != null || skipped) TextButton(onPressed: () => _reset(target), child: Text(t.coahosCopy(CoahosCopy.reset))),
-          ]),
+      padding: const EdgeInsets.only(bottom: 6),
+      child: _Panel(child: ListTile(
+        dense: true,
+        contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
+        leading: Icon(actual != null ? Icons.check_circle_outline :
+            skipped ? Icons.remove_circle_outline : Icons.edit_note, color: tint),
+        title: Text(target.exerciseName, style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_location(target), style: TextStyle(fontSize: 11, color: gc.textSecondary)),
+          const SizedBox(height: 4),
+          Text(values, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700,
+            color: skipped ? gc.textSecondary : gc.text)),
+          if (actual == null) Text(state, style: TextStyle(color: tint, fontSize: 11)),
+          if (actual?.note.isNotEmpty == true) Text(actual!.note),
+          if (target.exerciseNote.isNotEmpty) Text(target.exerciseNote,
+            style: TextStyle(fontSize: 11, color: gc.textSecondary)),
         ]),
+        onTap: () => _edit(target),
+        trailing: PopupMenuButton<String>(
+          tooltip: t.coahosCopy(CoahosCopy.setOptions),
+          onSelected: (action) {
+            switch (action) {
+              case 'edit': _edit(target);
+              case 'skip': _skip(target);
+              case 'unlogged': _reset(target);
+              case 'restore': _restoreValues(target);
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem(value: 'edit', child: Text(t.coahosCopy(CoahosCopy.editSetValues))),
+            if (!skipped) PopupMenuItem(value: 'skip', child: Text(t.skip2)),
+            if (actual != null || skipped)
+              PopupMenuItem(value: 'unlogged', child: Text(_filterLabel('Unlogged'))),
+            if (actual == null) PopupMenuItem(value: 'restore',
+              child: Text(t.coahosCopy(CoahosCopy.restoreSetValues))),
+          ],
+        ),
       )),
     );
   }
@@ -524,7 +524,8 @@ class _LogEditorState extends State<_LogEditor> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text(widget.templateName, style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: gc.text)),
                     const SizedBox(height: 4),
-                    Text(t.coahosCopy(CoahosCopy.recordWhatYouActuallyDidYourRoutineRemains), style: TextStyle(color: gc.textSecondary)),
+                    Text(t.coahosCopy(widget.original == null
+                      ? CoahosCopy.quickLogHint : CoahosCopy.editLogHint), style: TextStyle(color: gc.textSecondary)),
                     const SizedBox(height: 16),
                     _Panel(child: Padding(
                       padding: const EdgeInsets.all(14),
@@ -545,8 +546,8 @@ class _LogEditorState extends State<_LogEditor> {
                     )),
                     const SizedBox(height: 14),
                     _StatStrip(values: [
-                      ('Completed', '${_actuals.length} / $total'),
-                      ('Pending', '$_pending'),
+                      (_readyLabel, '${_actuals.length} / $total'),
+                      (t.coahosCopy(CoahosCopy.needsValues), '$_pending'),
                       ('Skipped', '${_skipped.length}'),
                     ]),
                     const SizedBox(height: 12),
@@ -557,7 +558,9 @@ class _LogEditorState extends State<_LogEditor> {
                     const SizedBox(height: 10),
                     Wrap(spacing: 8, runSpacing: 6, children: [
                       for (final state in ['All', 'Pending', 'Completed', 'Skipped'])
-                        ChoiceChip(label: Text(_filterLabel(state)), selected: _filter == state, onSelected: (_) => setState(() => _filter = state)),
+                        ChoiceChip(label: Text(state == 'Completed' ? _readyLabel :
+                          state == 'Pending' ? t.coahosCopy(CoahosCopy.needsValues) : _filterLabel(state)),
+                          selected: _filter == state, onSelected: (_) => setState(() => _filter = state)),
                     ]),
                     const SizedBox(height: 10),
                     Wrap(spacing: 8, runSpacing: 6, children: [
@@ -566,14 +569,8 @@ class _LogEditorState extends State<_LogEditor> {
                         ChoiceChip(label: Text(section), selected: _section == section, onSelected: (_) => setState(() => _section = section)),
                     ]),
                     const SizedBox(height: 10),
-                    Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                      Text('${visible.length} visible sets', style: TextStyle(color: gc.textSecondary, fontSize: 12)),
-                      TextButton.icon(
-                        onPressed: visible.any((t) => !_actuals.containsKey(t.sequence) && !_skipped.contains(t.sequence) && actualFromRoutineTarget(t) != null)
-                          ? _confirmVisible : null,
-                        icon: const Icon(Icons.done_all, size: 18), label: Text(t.coahosCopy(CoahosCopy.confirmVisibleTargets)),
-                      ),
-                    ]),
+                    Text('${visible.length} ${t.coahosCopy(CoahosCopy.workingSets)}',
+                      style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                     if (visible.isEmpty) Padding(padding: const EdgeInsets.all(24),
                       child: Text(t.coahosCopy(CoahosCopy.noSetsMatchTheseFilters), textAlign: TextAlign.center, style: TextStyle(color: gc.textSecondary))),
                   ]),
@@ -599,7 +596,7 @@ class _LogEditorState extends State<_LogEditor> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 8),
                   child: Text(_error!, style: TextStyle(color: gc.danger))),
-                Text('${_actuals.length} confirmed · ${_skipped.length} skipped · $_pending unlogged',
+                Text('${_actuals.length} $_readyLabel · ${_skipped.length} ${_filterLabel('Skipped')} · $_pending ${_filterLabel('Unlogged')}',
                   style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                 const SizedBox(height: 8),
                 FilledButton.icon(onPressed: _saving ? null : _save, icon: const Icon(Icons.save_outlined),
@@ -613,27 +610,11 @@ class _LogEditorState extends State<_LogEditor> {
   }
 }
 
-Widget _comparison(BuildContext context, RoutineLogTarget target, LoggedSet? actual) {
-  final gc = context.gc;
-  Widget cell(String label, String value, Color color) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Text(label.toUpperCase(), style: TextStyle(color: gc.textSecondary, fontWeight: FontWeight.w700, fontSize: 10, letterSpacing: .7)),
-    const SizedBox(height: 4),
-    Text(value, style: TextStyle(color: color, fontWeight: FontWeight.w600, fontSize: 13, height: 1.4)),
-  ]);
-  return Container(
-    decoration: BoxDecoration(color: gc.bg, borderRadius: BorderRadius.circular(10)),
-    padding: const EdgeInsets.all(10),
-    child: LayoutBuilder(builder: (_, constraints) {
-      final planned = cell('Planned', _planned(target), gc.textSecondary);
-      final performed = cell('Actual', actual == null ? '—' : _actual(actual), actual == null ? gc.textSecondary : gc.text);
-      return constraints.maxWidth < 320
-        ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [planned, const SizedBox(height: 9), performed])
-        : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: planned), const SizedBox(width: 16), Expanded(child: performed),
-          ]);
-    }),
-  );
-}
+Widget _loggedValues(BuildContext context, LoggedSet? set) => Text(
+  set == null ? _filterLabel('Unlogged') : _actual(set),
+  style: TextStyle(color: set == null ? context.gc.textSecondary : context.gc.text,
+    fontSize: 15, fontWeight: FontWeight.w700),
+);
 
 class _ActualDialog extends StatefulWidget {
   const _ActualDialog({required this.target, this.existing});
@@ -645,11 +626,16 @@ class _ActualDialog extends StatefulWidget {
 
 class _ActualDialogState extends State<_ActualDialog> {
   bool get _each => !widget.target.timed && widget.target.plan.executionMode == ExecutionMode.each;
-  late final _reps = TextEditingController(text: (widget.existing?.left ?? widget.existing?.reps)?.toString() ?? '');
-  late final _right = TextEditingController(text: widget.existing?.right?.toString() ?? '');
-  late final _seconds = TextEditingController(text: widget.existing?.sec?.toString() ?? '');
-  late final _weight = TextEditingController(text: widget.existing?.weight.toString() ?? '');
-  late final _km = TextEditingController(text: widget.existing?.km?.toString() ?? '');
+  late final _reps = TextEditingController(text: (widget.existing?.left ?? widget.existing?.reps ??
+      widget.target.plan.reps)?.toString() ?? '');
+  late final _right = TextEditingController(text: (widget.existing?.right ??
+      widget.target.plan.reps)?.toString() ?? '');
+  late final _seconds = TextEditingController(text: (widget.existing?.sec ??
+      widget.target.plan.sec)?.toString() ?? '');
+  late final _weight = TextEditingController(text: (widget.existing?.weight ??
+      widget.target.plan.weightKg)?.toString() ?? '');
+  late final _km = TextEditingController(text: (widget.existing == null
+      ? widget.target.plan.km : widget.existing!.km)?.toString() ?? '');
   late final _rpe = TextEditingController(text: widget.existing?.rpe?.toString() ?? '');
   late final _note = TextEditingController(text: widget.existing?.note ?? '');
   String? _error;
@@ -663,17 +649,6 @@ class _ActualDialogState extends State<_ActualDialog> {
   Widget _field(String label, TextEditingController controller, {String? hint, bool decimal = false}) =>
     TextField(controller: controller, keyboardType: TextInputType.numberWithOptions(decimal: decimal),
       decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder()));
-
-  void _prefill() {
-    final p = widget.target.plan;
-    if (p.reps != null && (p.repsMax == null || p.repsMax == p.reps)) {
-      _reps.text = '${p.reps}';
-      if (_each) _right.text = '${p.reps}';
-    }
-    if (p.sec != null) _seconds.text = '${p.sec}';
-    if (p.weightKg != null) _weight.text = _number(p.weightKg!);
-    if (p.km != null) _km.text = _number(p.km!);
-  }
 
   void _submit() {
     final kmText = _km.text.trim();
@@ -690,7 +665,7 @@ class _ActualDialogState extends State<_ActualDialog> {
       km: km, rpe: rpe, note: _note.text,
     );
     if (actual == null) {
-      setState(() => _error = 'Enter valid actual values: reps 0–999, duration 1–86400 sec, load 0–1000 kg, effort 1–10.');
+      setState(() => _error = 'Enter valid values: reps 0–999, duration 1–86400 sec, load 0–1000 kg, effort 1–10.');
       return;
     }
     Navigator.of(context).pop(actual);
@@ -706,20 +681,21 @@ class _ActualDialogState extends State<_ActualDialog> {
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(_location(target), style: TextStyle(color: gc.textSecondary, fontSize: 12)),
           const SizedBox(height: 8),
-          Text('Planned: ${_planned(target)}', style: TextStyle(color: gc.accent, fontWeight: FontWeight.w600)),
-          Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: _prefill,
-            icon: const Icon(Icons.content_copy, size: 15), label: Text(t.coahosCopy(CoahosCopy.fillFromPlan)))),
+          if (widget.existing == null && target.plan.repsMax != null &&
+              target.plan.repsMax != target.plan.reps)
+            Padding(padding: const EdgeInsets.only(bottom: 10),
+              child: Text(t.coahosCopy(CoahosCopy.reviewRepRange))),
           if (target.timed)
-            _field(t.coahosCopy(CoahosCopy.actualSeconds), _seconds, hint: target.plan.sec?.toString())
+            _field(t.coahosCopy(CoahosCopy.secondsLabel), _seconds, hint: target.plan.sec?.toString())
           else if (_each)
             Row(children: [
               Expanded(child: _field(t.coahosCopy(CoahosCopy.leftReps), _reps)), const SizedBox(width: 8),
               Expanded(child: _field(t.coahosCopy(CoahosCopy.rightReps), _right)),
             ])
           else
-            _field(t.coahosCopy(CoahosCopy.actualReps), _reps, hint: target.plan.repsLabel),
+            _field(t.coahosCopy(CoahosCopy.repsLabel), _reps, hint: target.plan.repsLabel),
           const SizedBox(height: 12),
-          _field(target.plan.executionMode == ExecutionMode.pair ? t.coahosCopy(CoahosCopy.kgPerImplement) : t.coahosCopy(CoahosCopy.actualLoadKg), _weight, decimal: true),
+          _field(target.plan.executionMode == ExecutionMode.pair ? t.coahosCopy(CoahosCopy.kgPerImplement) : t.coahosCopy(CoahosCopy.loadKg), _weight, decimal: true),
           Align(alignment: Alignment.centerLeft, child: TextButton(
             onPressed: () => _weight.text = '0', child: Text(t.coahosCopy(CoahosCopy.noAddedLoad0Kg)))),
           if (target.cardio) ...[
@@ -734,7 +710,7 @@ class _ActualDialogState extends State<_ActualDialog> {
       ))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
-        FilledButton.icon(onPressed: _submit, icon: const Icon(Icons.check, size: 18), label: Text(t.coahosCopy(CoahosCopy.confirmActual))),
+        FilledButton.icon(onPressed: _submit, icon: const Icon(Icons.check, size: 18), label: Text(t.coahosCopy(CoahosCopy.apply))),
       ],
     );
   }
@@ -842,7 +818,7 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                   const SizedBox(height: 4),
                   Text(_location(target), style: TextStyle(fontSize: 11, color: gc.textSecondary)),
                   const SizedBox(height: 9),
-                  _comparison(context, target, actual),
+                  _loggedValues(context, actual),
                   if (timing != null && timing.movement(target.sequence) != null) ...[
                     const SizedBox(height: 8),
                     Wrap(spacing: 16, runSpacing: 4, children: [

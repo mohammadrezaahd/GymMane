@@ -15,8 +15,9 @@ class NextPlanRow {
   LoggedSet? get lastActual => actuals.lastOrNull;
 }
 
-/// A future prescription is independent from the just-completed log.
+/// A proposed update to the single routine, applied together with the log.
 /// Capture the template at review time and reject stale edits on save.
+/// Historical set snapshots remain independent and immutable.
 class NextRoutinePlan {
   const NextRoutinePlan(this.routineId, this.baseline, this.changes);
   final String routineId, baseline;
@@ -29,6 +30,7 @@ class NextPlanDraft {
     required String Function(String) exerciseName,
     required String Function(String) modeOf,
     required int Function(String) setCount,
+    bool seedFromLog = false,
   }) : routineId = routine.id, baseline = jsonEncode(routine.toJson()) {
     final actuals = <String, List<LoggedSet>>{};
     for (final ex in session.exercises) {
@@ -62,6 +64,35 @@ class NextPlanDraft {
         rows.add(NextPlanRow(slot, i, exerciseName(slotExercise(slot)), routine.sections[slot],
           group == null || warm ? null : group.rounds,
           p.sec != null || p.reps == null && modeOf(slotExercise(slot)).isNotEmpty, p, logged));
+      }
+    }
+    if (seedFromLog) {
+      for (final row in rows) {
+        // Group rows share a single prescription across rounds. Use the last
+        // performed compatible round. Old or changed slots are not guessed.
+        final compatible = row.actuals.where((actual) {
+          final target = actual.logTarget!;
+          return target.exerciseId == slotExercise(row.slot) &&
+            target.plan.kind == row.plan.kind &&
+            target.plan.executionMode == row.plan.executionMode &&
+            target.plan.equipment == row.plan.equipment &&
+            target.timed == row.timed;
+        }).toList()
+          ..sort((a, b) => a.logTarget!.sequence.compareTo(b.logTarget!.sequence));
+        final actual = compatible.lastOrNull;
+        if (actual == null) continue;
+        // A failed zero-rep attempt remains in history, not a prescription.
+        // For each-side sets LoggedSet.reps is the lesser of the two sides.
+        if (row.timed ? (actual.sec ?? 0) <= 0 : actual.reps <= 0) continue;
+        set(row, PlannedSet(
+          reps: row.timed ? null : actual.reps,
+          sec: row.timed ? actual.sec : null,
+          weightKg: actual.weight,
+          km: actual.km ?? row.plan.km,
+          equipment: row.plan.equipment,
+          executionMode: row.plan.executionMode,
+          kind: row.plan.kind,
+        ));
       }
     }
   }

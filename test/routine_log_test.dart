@@ -20,6 +20,27 @@ List<RoutineLogTarget> expand(Routine routine) => routineLogTargets(
 );
 
 void main() {
+  test('quick log prefills only complete and unambiguous prescriptions', () {
+    RoutineLogTarget target(int i, PlannedSet plan, {bool timed = false}) => RoutineLogTarget(
+      sequence: i, slot: 'ex', exerciseId: 'ex', exerciseName: 'Exercise', primary: 'back',
+      setNumber: i + 1, plan: plan, timed: timed,
+    );
+    final targets = [
+      target(0, const PlannedSet(reps: 8, weightKg: 20)),
+      target(1, const PlannedSet(reps: 6, weightKg: 12, executionMode: ExecutionMode.each)),
+      target(2, const PlannedSet(reps: 8, repsMax: 10, weightKg: 40)),
+      target(3, const PlannedSet(reps: 10)),
+      target(4, const PlannedSet(sec: 30, weightKg: 0), timed: true),
+      target(5, const PlannedSet(weightKg: 0), timed: true),
+    ];
+    final values = prefillRoutineLog(targets);
+    expect(values.keys, [0, 1, 4]);
+    expect(values[0]!.reps, 8);
+    expect(values[1]!.right, 6);
+    expect(values[4]!.sec, 30);
+    expect(identical(values[0]!.logTarget, targets.first), isTrue);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('ordered section, repeated occurrences, single and multi-exercise groups are independent', () {
@@ -147,7 +168,17 @@ void main() {
     expect(fit.saveStructuredWorkout(updated, replacing: loaded), isTrue);
     expect(fit.sessions, hasLength(1));
     expect(fit.sessions.single.exercises.single.sets.single.reps, 3);
-    expect(fit.routines.single.plan[exercise.id]!.single.weightKg, 40);
+    // Editing the most recent log updates the routine but not the saved snapshot.
+    expect(fit.routines.single.plan[exercise.id]!.single.weightKg, 45);
+    expect(fit.routines.single.plan[exercise.id]!.single.reps, 3);
+    expect(fit.sessions.single.exercises.single.sets.single.logTarget!.plan.weightKg, 40);
+    final older = buildRoutineLog(routineId: id, templateName: routine.name,
+      day: DateTime(2021, 6, 6), targets: [target],
+      actuals: {0: routineLogActual(target, reps: 10, weightKg: 20)!}, skipped: {});
+    expect(fit.saveStructuredWorkout(older), isTrue);
+    expect(fit.routines.single.plan[exercise.id]!.single.weightKg, 45);
+    expect(fit.routines.single.plan[exercise.id]!.single.reps, 3);
+    expect(fit.sessions, hasLength(2));
     expect(fit.saveStructuredWorkout(updated, replacing: loaded), isFalse);
     fit.resetAllData();
   });

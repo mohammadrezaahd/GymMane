@@ -13,20 +13,13 @@ String _target(PlannedSet p, bool timed) => [
   if (p.executionMode == ExecutionMode.each) t.coahosCopy(CoahosCopy.eachSideTarget),
   if (p.executionMode == ExecutionMode.pair) t.coahosCopy(CoahosCopy.perImplementTarget),
 ].join(' · ');
-String _actual(LoggedSet a) => [
-  if (a.sec != null) '${a.sec} sec'
-  else if (a.sided) 'L ${a.left} / R ${a.right} reps'
-  else '${a.reps} reps',
-  '${_num(a.weight)} kg',
-].join(' · ');
-
 Future<NextRoutinePlan?> reviewNextRoutine(BuildContext context, LoggedSession session) async {
   final id = session.routineId;
   final routine = id == null ? null : fit.routineById(id);
   if (routine == null) return null;
   final draft = NextPlanDraft(routine, session,
     exerciseName: (id) => fit.exerciseById(id)?.name ?? id,
-    modeOf: fit.modeOf, setCount: (slot) => fit.routineSets(routine, slot));
+    modeOf: fit.modeOf, setCount: (slot) => fit.routineSets(routine, slot), seedFromLog: true);
   return Navigator.of(context).push<NextRoutinePlan>(MaterialPageRoute(
     fullscreenDialog: true, builder: (_) => _NextRoutineReview(draft: draft, name: fit.routineTitle(routine))));
 }
@@ -41,12 +34,11 @@ class _NextRoutineReview extends StatefulWidget {
 
 class _NextRoutineReviewState extends State<_NextRoutineReview> {
   NextPlanDraft get draft => widget.draft;
-  bool _keepAll = false;
 
   Future<void> _edit(NextPlanRow row) async {
     final next = await showDialog<PlannedSet>(
       context: context, builder: (_) => _NextTargetEditor(row: row, current: draft.value(row)));
-    if (next != null && mounted) setState(() { draft.set(row, next); _keepAll = false; });
+    if (next != null && mounted) setState(() => draft.set(row, next));
   }
 
   @override
@@ -56,35 +48,28 @@ class _NextRoutineReviewState extends State<_NextRoutineReview> {
       Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(widget.name, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 6),
-        Text(t.coahosCopy(CoahosCopy.nextWorkoutReviewHint)),
-        CheckboxListTile(contentPadding: EdgeInsets.zero, title: Text(t.coahosCopy(CoahosCopy.keepAllSame)),
-          subtitle: Text(t.coahosCopy(CoahosCopy.keepRoutineHint)),
-          value: _keepAll, onChanged: (v) => setState(() => _keepAll = v ?? false)),
+        Text(t.coahosCopy(CoahosCopy.nextWorkoutSinglePlanHint)),
       ])),
       Expanded(child: ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 12),
         itemCount: draft.rows.length, itemBuilder: (_, i) {
           final row = draft.rows[i];
-          final actual = row.lastActual;
-          final changed = !_keepAll && draft.changed(row);
+          final changed = draft.changed(row);
           return Card(child: ListTile(
             title: Text(row.name, maxLines: 2, overflow: TextOverflow.ellipsis),
             subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text([if (row.section != null) row.section!, row.rounds == null ? 'Set ${row.index + 1}' : 'All ${row.rounds} rounds'].join(' · ')),
-              Text('${t.coahosCopy(CoahosCopy.actualLabel)}: ${actual == null ? t.coahosCopy(CoahosCopy.notLogged) : _actual(actual)}${row.actuals.length > 1 ? ' (last of ${row.actuals.length})' : ''}'),
-              Text('${t.coahosCopy(CoahosCopy.nextTargetLabel)}: ${_target(_keepAll ? row.plan : draft.value(row), row.timed)}',
+              Text(_target(draft.value(row), row.timed),
                 style: TextStyle(fontWeight: changed ? FontWeight.bold : FontWeight.normal,
                   color: changed ? Theme.of(context).colorScheme.primary : null)),
             ]),
-            trailing: IconButton(tooltip: t.coahosCopy(CoahosCopy.editNextTarget), icon: const Icon(Icons.edit_outlined),
-              onPressed: _keepAll ? null : () => _edit(row)),
+            trailing: IconButton(tooltip: t.coahosCopy(CoahosCopy.editSetValues), icon: const Icon(Icons.edit_outlined),
+              onPressed: () => _edit(row)),
+            onTap: () => _edit(row),
           ));
         })),
       Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        OutlinedButton(onPressed: () => Navigator.pop(context, draft.result(keepAll: true)),
-          child: Text(t.coahosCopy(CoahosCopy.keepAllAndSave))),
-        const SizedBox(height: 8),
-        FilledButton(onPressed: () => Navigator.pop(context, draft.result(keepAll: _keepAll)),
-          child: Text(_keepAll || draft.changedCount == 0 ? t.coahosCopy(CoahosCopy.saveWorkout) : '${t.coahosCopy(CoahosCopy.saveWithChanges)} (${draft.changedCount})')),
+        FilledButton(onPressed: () => Navigator.pop(context, draft.result()),
+          child: Text(t.coahosCopy(CoahosCopy.saveAndUpdateRoutine))),
       ])),
     ])),
   );
@@ -131,18 +116,13 @@ class _NextTargetEditorState extends State<_NextTargetEditor> {
     title: Text(widget.row.name),
     content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       TextField(controller: _reps, keyboardType: TextInputType.text,
-        decoration: InputDecoration(labelText: widget.row.timed ? t.coahosCopy(CoahosCopy.secondsLabel) : t.coahosCopy(CoahosCopy.repsOrRange), hintText: t.coahosCopy(CoahosCopy.openTarget))),
+        decoration: InputDecoration(labelText: widget.row.timed ? t.coahosCopy(CoahosCopy.secondsLabel) : t.coahosCopy(CoahosCopy.repsOrRange), hintText: t.coahosCopy(CoahosCopy.needsValues))),
       const SizedBox(height: 10),
       TextField(controller: _kg, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(labelText: t.coahosCopy(CoahosCopy.loadKg), hintText: t.coahosCopy(CoahosCopy.openTarget))),
-      if (widget.row.lastActual case final a?)
-        TextButton(onPressed: () => setState(() {
-          _reps.text = widget.row.timed ? _num(a.sec) : _num(a.reps);
-          _kg.text = _num(a.weight);
-        }), child: Text(t.coahosCopy(CoahosCopy.useLastActual))),
+        decoration: InputDecoration(labelText: t.coahosCopy(CoahosCopy.loadKg), hintText: t.coahosCopy(CoahosCopy.needsValues))),
       if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
     ])),
     actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(t.coahosCopy(CoahosCopy.cancelAction))),
-      FilledButton(onPressed: _save, child: Text(t.coahosCopy(CoahosCopy.applyTarget)))],
+      FilledButton(onPressed: _save, child: Text(t.coahosCopy(CoahosCopy.apply)))],
   );
 }

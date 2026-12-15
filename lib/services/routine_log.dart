@@ -124,6 +124,14 @@ LoggedSet? actualFromRoutineTarget(RoutineLogTarget target) {
     seconds: p.sec, weightKg: p.weightKg, km: p.km);
 }
 
+/// Initial editable values for a NEW manual log. These are draft values only:
+/// the user explicitly saves them. Existing logs are never filled again.
+/// A range, open load or open duration needs a real value from the user.
+Map<int, LoggedSet> prefillRoutineLog(Iterable<RoutineLogTarget> targets) => {
+  for (final target in targets)
+    if (actualFromRoutineTarget(target) case final value?) target.sequence: value,
+};
+
 /// Build one native session, keeping only confirmed sets in exercises.
 /// Skipped/unlogged targets are visible in the historical snapshot but have
 /// no effect on workload, records or statistics.

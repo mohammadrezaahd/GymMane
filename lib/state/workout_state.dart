@@ -2198,10 +2198,20 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       }
     }
     if (details.missed.any((m) => !sequences.add(m.target.sequence))) return false;
-    final nextRoutine = nextPlan == null ? null : routineById(entry.routineId!);
-    if (nextPlan != null && (replacing != null || nextRoutine == null ||
+    final nextRoutine = routineById(entry.routineId!);
+    // Compare workout chronology, not the time at which a backfill was entered.
+    // A replacement may update the routine only if no newer workout exists.
+    final isLatest = !sessions.any((saved) =>
+      !identical(saved, replacing) && saved.routineId == entry.routineId &&
+      saved.date.isAfter(entry.date));
+    if (nextPlan != null && (replacing != null || !isLatest || nextRoutine == null ||
         !nextPlan.matches(nextRoutine) ||
         nextPlan.changes.keys.any((slot) => !nextRoutine.exerciseIds.contains(slot)))) return false;
+    final effectivePlan = nextPlan ?? (isLatest && nextRoutine != null
+      ? NextPlanDraft(nextRoutine, entry, exerciseName: (id) => exerciseById(id)?.name ?? id,
+          modeOf: modeOf, setCount: (slot) => routineSets(nextRoutine, slot),
+          seedFromLog: true).result()
+      : null);
     if (replacing != null) {
       final index = sessions.indexOf(replacing);
       if (index < 0 || replacing.routineLog == null || replacing.routineId != entry.routineId) return false;
@@ -2220,8 +2230,8 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       if (routineById(entry.routineId!) == null) return false;
       sessions.add(entry);
     }
-    if (nextPlan != null && nextRoutine != null) {
-      for (final change in nextPlan.changes.entries) {
+    if (effectivePlan != null && nextRoutine != null) {
+      for (final change in effectivePlan.changes.entries) {
         nextRoutine.plan[change.key] = List.of(change.value);
         final count = change.value.where((p) => p.kind != SetKind.warmup).length;
         nextRoutine.sets[change.key] = count == 0 ? change.value.length : count;

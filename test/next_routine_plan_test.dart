@@ -28,6 +28,13 @@ void main() {
     final actuals = {for (final target in targets) target.sequence: routineLogActual(target, reps: 6, weightKg: 82)!};
     final log = buildRoutineLog(routineId: id, templateName: 'Power', day: DateTime.now(), targets: targets, actuals: actuals, skipped: {});
     final original = jsonEncode(log.toJson());
+    final seeded = NextPlanDraft(routine, log, exerciseName: (_) => ex.name,
+      modeOf: state.modeOf, setCount: (_) => 1, seedFromLog: true);
+    expect(seeded.value(seeded.rows.first).weightKg, 82);
+    expect(seeded.value(seeded.rows.first).reps, 6);
+    expect(seeded.value(seeded.rows.last).weightKg, 82);
+    expect(seeded.result().changes.keys, unorderedEquals([ex.id, slot2]));
+    expect(jsonEncode(log.toJson()), original);
     final draft = NextPlanDraft(routine, log, exerciseName: (_) => ex.name, modeOf: state.modeOf, setCount: (_) => 1);
     expect(draft.rows.length, 2);
     expect(draft.rows.first.actuals.length, 2);
