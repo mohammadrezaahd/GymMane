@@ -142,7 +142,7 @@ class _RoutineProgressScreenState extends State<RoutineProgressScreen> {
         Text(t.coahosCopy(CoahosCopy.workoutOverviewCharts), style: Theme.of(context).textTheme.titleLarge),
         _TrendCard(title: t.coahosCopy(CoahosCopy.externalLoadVolume), unit: 'kg × reps', points: [for (final p in points) (p.date, p.volumeKg)]),
         _TrendCard(title: t.coahosCopy(CoahosCopy.workingSets), unit: 'sets', points: [for (final p in points) (p.date, p.sets.toDouble())]),
-        _TrendCard(title: t.coahosCopy(CoahosCopy.targetsCompleted), unit: '%', points: [for (final p in points) if (p.completion case final c?) (p.date, c)]),
+        _TrendCard(title: t.coahosCopy(CoahosCopy.workoutCompletion), unit: '%', points: [for (final p in points) if (p.completion case final c?) (p.date, c)]),
         _TrendCard(title: t.coahosCopy(CoahosCopy.sessionDuration), unit: 'min', points: [for (final p in points) if (p.minutes > 0) (p.date, p.minutes)]),
         const SizedBox(height: 12),
         Text(t.coahosCopy(CoahosCopy.recentWorkouts), style: Theme.of(context).textTheme.titleLarge),

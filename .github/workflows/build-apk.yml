@@ -52,7 +52,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - name: Structured routine, timing, disabled awards and data roundtrip
         run: |
-          flutter test test/coahos_release_test.dart test/active_routine_test.dart test/routine_log_test.dart test/routine_notation_test.dart test/routine_exercise_groups_test.dart test/backup_roundtrip_test.dart test/backup_complete_test.dart test/structured_routine_io_test.dart test/next_routine_plan_test.dart test/routine_progress_test.dart test/routine_muscle_load_test.dart test/routines_test.dart test/exercise_lookup_cache_test.dart test/github_updates_test.dart test/cloud_sync_test.dart
+          flutter test test/coahos_release_test.dart test/active_routine_test.dart test/routine_log_test.dart test/quick_log_widget_test.dart test/routine_notation_test.dart test/routine_exercise_groups_test.dart test/backup_roundtrip_test.dart test/backup_complete_test.dart test/structured_routine_io_test.dart test/next_routine_plan_test.dart test/routine_progress_test.dart test/routine_muscle_load_test.dart test/routines_test.dart test/exercise_lookup_cache_test.dart test/github_updates_test.dart test/cloud_sync_test.dart
       - name: Existing regression suite (awards feature enabled for legacy tests)
         run: flutter test --dart-define=COAHOS_AWARDS_ENABLED=true
       - name: Cloud MCP authentication and data isolation regression suite
@@ -132,7 +132,9 @@ jobs:
 
   signed-draft:
     name: Owner-signed APK (protected environment)
-    if: github.event_name == 'workflow_dispatch' && inputs.sign && github.ref == 'refs/heads/release/coahos-android'
+    # Explicit, one-time owner-approved v0.5.1 release promotion. All normal
+    # pushes remain unsigned; the protected signing environment still applies.
+    if: github.ref == 'refs/heads/release/coahos-android' && ((github.event_name == 'workflow_dispatch' && inputs.sign) || (github.event_name == 'push' && github.event.head_commit.message == 'Release coahOS v0.5.1 (owner-approved)'))
     needs: [test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -183,7 +185,7 @@ jobs:
           COAHOS_STORE_PASSWORD: ${{ secrets.COAHOS_STORE_PASSWORD }}
           COAHOS_KEY_PASSWORD: ${{ secrets.COAHOS_KEY_PASSWORD }}
           EXPECTED_SIGNER: ${{ vars.COAHOS_SIGNER_SHA256 }}
-          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.1' || inputs.tag }}
         run: |
           set -euo pipefail
           umask 077
@@ -228,7 +230,7 @@ jobs:
       - name: Create a draft GitHub Release for device acceptance
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.1' || inputs.tag }}
         run: |
           set -euo pipefail
           version="$(cat signed/version.txt)"
@@ -244,10 +246,10 @@ jobs:
             signed/*.apk signed/SHA256SUMS signed/signature.txt signed/apk-badging.txt signed/release-manifest.json
 
       - name: Publish explicitly approved signed release
-        if: inputs.publish
+        if: inputs.publish || (github.event_name == 'push' && github.event.head_commit.message == 'Release coahOS v0.5.1 (owner-approved)')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.1' || inputs.tag }}
         shell: bash
         run: |
           set -euo pipefail

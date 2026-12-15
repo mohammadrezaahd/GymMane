@@ -3,6 +3,7 @@ import 'app_localizations.dart';
 /// Structured workout copy. Untranslated locales deliberately fall back to English.
 /// Keep data keys (filters, snapshots and notation) independent of display language.
 enum CoahosCopy {
+  workoutCompletion,
   readyToSave,
   needsValues,
   quickLogHint,
@@ -264,6 +265,7 @@ enum CoahosCopy {
 const coahosNotationExample = 'Name: Example\n[\n#Warmup\nRope jump: 3 min\n]\n(Squat <eq bar, plate 40kg> * 5) * 2';
 
 const _en = <CoahosCopy, String>{
+  CoahosCopy.workoutCompletion: 'Workout completion',
   CoahosCopy.readyToSave: 'Ready to save',
   CoahosCopy.needsValues: 'Needs values',
   CoahosCopy.quickLogHint: 'Your routine is already filled in. Tap a set to change its numbers; skip or leave unlogged sets in its menu. Save when the numbers match your workout.',
@@ -523,6 +525,7 @@ const _en = <CoahosCopy, String>{
 };
 
 const _es = <CoahosCopy, String>{
+  CoahosCopy.workoutCompletion: 'Sesión completada',
   CoahosCopy.readyToSave: 'Listo para guardar',
   CoahosCopy.needsValues: 'Faltan valores',
   CoahosCopy.quickLogHint: 'Los valores ya están rellenados. Toca una serie para cambiarla o usa su menú para omitirla. Guarda cuando los números coincidan con tu sesión.',
@@ -757,6 +760,7 @@ const _es = <CoahosCopy, String>{
 };
 
 const _de = <CoahosCopy, String>{
+  CoahosCopy.workoutCompletion: 'Trainingsabschluss',
   CoahosCopy.readyToSave: 'Bereit zum Speichern',
   CoahosCopy.needsValues: 'Werte fehlen',
   CoahosCopy.quickLogHint: 'Die Werte sind vorausgefüllt. Tippe auf einen Satz zum Ändern oder überspringe ihn im Menü. Speichere, wenn die Zahlen stimmen.',
@@ -991,6 +995,7 @@ const _de = <CoahosCopy, String>{
 };
 
 const _fa = <CoahosCopy, String>{
+  CoahosCopy.workoutCompletion: 'تکمیل تمرین',
   CoahosCopy.readyToSave: 'آماده ثبت',
   CoahosCopy.needsValues: 'نیاز به مقدار',
   CoahosCopy.quickLogHint: 'مقادیر برنامه آماده‌اند. فقط برای تغییر اعداد روی ست بزن؛ ست انجام‌نشده را از منو مشخص کن. وقتی اعداد درست هستند ذخیره کن.',

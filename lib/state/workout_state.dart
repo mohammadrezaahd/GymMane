@@ -2210,7 +2210,7 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
     final effectivePlan = nextPlan ?? (isLatest && nextRoutine != null
       ? NextPlanDraft(nextRoutine, entry, exerciseName: (id) => exerciseById(id)?.name ?? id,
           modeOf: modeOf, setCount: (slot) => routineSets(nextRoutine, slot),
-          seedFromLog: true).result()
+          seedFromLog: true, previousLog: replacing).result()
       : null);
     if (replacing != null) {
       final index = sessions.indexOf(replacing);

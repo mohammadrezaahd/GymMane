@@ -31,6 +31,7 @@ class NextPlanDraft {
     required String Function(String) modeOf,
     required int Function(String) setCount,
     bool seedFromLog = false,
+    LoggedSession? previousLog,
   }) : routineId = routine.id, baseline = jsonEncode(routine.toJson()) {
     final actuals = <String, List<LoggedSet>>{};
     for (final ex in session.exercises) {
@@ -67,6 +68,11 @@ class NextPlanDraft {
       }
     }
     if (seedFromLog) {
+      final previous = <int, LoggedSet>{
+        for (final exercise in previousLog?.exercises ?? const <LoggedExercise>[])
+          for (final actual in exercise.sets)
+            if (actual.logTarget != null) actual.logTarget!.sequence: actual,
+      };
       for (final row in rows) {
         // Group rows share a single prescription across rounds. Use the last
         // performed compatible round. Old or changed slots are not guessed.
@@ -81,6 +87,13 @@ class NextPlanDraft {
           ..sort((a, b) => a.logTarget!.sequence.compareTo(b.logTarget!.sequence));
         final actual = compatible.lastOrNull;
         if (actual == null) continue;
+        final before = previous[actual.logTarget!.sequence];
+        // Editing notes or duration on a saved log must not undo the owner's
+        // separately selected next-session values for an unchanged set.
+        if (before != null && before.reps == actual.reps &&
+            before.left == actual.left && before.right == actual.right &&
+            before.weight == actual.weight && before.sec == actual.sec &&
+            before.km == actual.km) continue;
         // A failed zero-rep attempt remains in history, not a prescription.
         // For each-side sets LoggedSet.reps is the lesser of the two sides.
         if (row.timed ? (actual.sec ?? 0) <= 0 : actual.reps <= 0) continue;

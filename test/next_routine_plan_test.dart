@@ -50,4 +50,38 @@ void main() {
     expect(state.saveStructuredWorkout(log, nextPlan: draft.result()), isFalse);
     expect(state.sessions.length, 1);
   });
+
+  test('latest log seeds the last compatible round; explicit next values win', () {
+    final state = FitState();
+    addTearDown(state.dispose);
+    final ex = state.allExercises.firstWhere((e) => state.modeOf(e.id).isEmpty);
+    final id = state.createRoutine('Rounds');
+    final routine = state.routineById(id)!;
+    routine.exerciseIds.add(ex.id);
+    routine.plan[ex.id] = [const PlannedSet(reps: 8, weightKg: 20)];
+    routine.exerciseGroups.add(RoutineExerciseGroup('g', 'Rounds', [ex.id], rounds: 2));
+    final targets = routineLogTargets(routine, exerciseById: state.exerciseById,
+      modeOf: state.modeOf, setCount: (_) => 1);
+    final entry = buildRoutineLog(routineId: id, templateName: routine.name, day: DateTime.now(),
+      targets: targets, actuals: {
+        0: routineLogActual(targets[0], reps: 8, weightKg: 25)!,
+        1: routineLogActual(targets[1], reps: 7, weightKg: 30)!,
+      }, skipped: {});
+    final draft = NextPlanDraft(routine, entry, exerciseName: (_) => ex.name,
+      modeOf: state.modeOf, setCount: (_) => 1, seedFromLog: true);
+    expect(draft.value(draft.rows.single).weightKg, 30);
+    expect(draft.value(draft.rows.single).reps, 7);
+    draft.set(draft.rows.single, const PlannedSet(reps: 9, weightKg: 32));
+    expect(state.saveStructuredWorkout(entry, nextPlan: draft.result()), isTrue);
+    expect(routine.plan[ex.id]!.single.weightKg, 32);
+    final edit = buildRoutineLog(routineId: id, templateName: routine.name, day: entry.day,
+      targets: targets, actuals: {
+        for (final exercise in entry.exercises)
+          for (final set in exercise.sets) set.logTarget!.sequence: set,
+      }, skipped: {}, note: 'note only', previousAnchor: entry.date);
+    expect(state.saveStructuredWorkout(edit, replacing: entry), isTrue);
+    expect(routine.plan[ex.id]!.single.weightKg, 32);
+    expect(routine.plan[ex.id]!.single.reps, 9);
+    expect(state.sessions.single.exercises.last.sets.last.weight, 30);
+  });
 }

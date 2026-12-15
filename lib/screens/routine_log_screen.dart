@@ -545,10 +545,12 @@ class _LogEditorState extends State<_LogEditor> {
                       ]),
                     )),
                     const SizedBox(height: 14),
-                    _StatStrip(values: [
-                      (_readyLabel, '${_actuals.length} / $total'),
-                      (t.coahosCopy(CoahosCopy.needsValues), '$_pending'),
-                      ('Skipped', '${_skipped.length}'),
+                    Wrap(spacing: 12, runSpacing: 4, children: [
+                      Text('${_actuals.length}/$total $_readyLabel', style: TextStyle(color: gc.sage, fontWeight: FontWeight.w700)),
+                      if (_pending > 0) Text('$_pending ${t.coahosCopy(CoahosCopy.needsValues)}',
+                        style: TextStyle(color: gc.warn, fontWeight: FontWeight.w600)),
+                      if (_skipped.isNotEmpty) Text('${_skipped.length} ${_filterLabel('Skipped')}',
+                        style: TextStyle(color: gc.textSecondary)),
                     ]),
                     const SizedBox(height: 12),
                     LinearProgressIndicator(value: progress, color: gc.accent, backgroundColor: gc.bgRaised2, minHeight: 5),
@@ -569,7 +571,7 @@ class _LogEditorState extends State<_LogEditor> {
                         ChoiceChip(label: Text(section), selected: _section == section, onSelected: (_) => setState(() => _section = section)),
                     ]),
                     const SizedBox(height: 10),
-                    Text('${visible.length} ${t.coahosCopy(CoahosCopy.workingSets)}',
+                    Text('${visible.length} sets',
                       style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                     if (visible.isEmpty) Padding(padding: const EdgeInsets.all(24),
                       child: Text(t.coahosCopy(CoahosCopy.noSetsMatchTheseFilters), textAlign: TextAlign.center, style: TextStyle(color: gc.textSecondary))),
@@ -610,9 +612,9 @@ class _LogEditorState extends State<_LogEditor> {
   }
 }
 
-Widget _loggedValues(BuildContext context, LoggedSet? set) => Text(
-  set == null ? _filterLabel('Unlogged') : _actual(set),
-  style: TextStyle(color: set == null ? context.gc.textSecondary : context.gc.text,
+Widget _loggedValues(BuildContext context, LoggedSet set) => Text(
+  _actual(set),
+  style: TextStyle(color: context.gc.text,
     fontSize: 15, fontWeight: FontWeight.w700),
 );
 
@@ -818,7 +820,7 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                   const SizedBox(height: 4),
                   Text(_location(target), style: TextStyle(fontSize: 11, color: gc.textSecondary)),
                   const SizedBox(height: 9),
-                  _loggedValues(context, actual),
+                  if (actual != null) _loggedValues(context, actual),
                   if (timing != null && timing.movement(target.sequence) != null) ...[
                     const SizedBox(height: 8),
                     Wrap(spacing: 16, runSpacing: 4, children: [

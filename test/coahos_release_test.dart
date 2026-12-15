@@ -69,6 +69,8 @@ void main() {
     expect(restored.intervals.single.durationMs, 14000);
     restored.start(start + 45000);
     restored.end(start + 60000);
+    restored.weight = '52.5';
+    restored.reps = '6';
     expect(restored.confirmActual(), true);
     expect(fit.saveActiveRoutine(), true);
     final log = fit.sessions.single;
@@ -86,7 +88,9 @@ void main() {
     final previous = jsonDecode(fit.exportJson()) as Map<String, dynamic>;
     fit.applyBackup(previous);
     expect(fit.weeklyPlan[1], id);
-    expect(fit.routines.single.plan[exercise.id]!.last.weightKg, 50);
+    expect(fit.routines.single.plan[exercise.id]!.last.weightKg, 52.5);
+    expect(fit.routines.single.plan[exercise.id]!.last.reps, 6);
+    expect(fit.sessions.single.exercises.single.sets.last.logTarget!.plan.weightKg, 50);
     expect(fit.sessions.single.routineLog!.timing!.restMs, 30000);
     expect(fit.sessions.single.exercises.first.sets.first.logTarget!.plan.reps, 5);
   });
