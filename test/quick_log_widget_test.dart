@@ -107,51 +107,69 @@ void main() {
     final max = find.byKey(const ValueKey('routine-log-metric-max-0'));
     final calories = find.byKey(const ValueKey('routine-log-metric-calories-0'));
 
-    await tester.scrollUntilVisible(header, 180, scrollable: viewport);
-    await tester.ensureVisible(header);
+    // A cached sliver child may exist below the actual viewport. Position
+    // it in the viewport, then let layout settle before every interaction.
+    // In particular, never tap through the fixed bottom Save bar.
+    Future<void> reveal(Finder target, Finder scrollable, {double step = 180}) async {
+      await tester.pumpAndSettle();
+      if (target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(target, step, scrollable: scrollable);
+        await tester.pumpAndSettle();
+      }
+      expect(target, findsOneWidget);
+      await Scrollable.ensureVisible(tester.element(target), alignment: 0.35);
+      await tester.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget,
+        reason: 'Interaction target must be inside the visible scroll viewport');
+    }
+
+    Future<void> toggle(Finder target, {double step = 180}) async {
+      await reveal(target, viewport, step: step);
+      await tester.tap(target.hitTestable());
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> enter(Finder target, String text) async {
+      await reveal(target, viewport);
+      await tester.enterText(target, text);
+      await tester.pumpAndSettle();
+    }
+
+    await reveal(header, viewport);
     expect(row, findsNothing);
-    await tester.tap(header);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(avg, 180, scrollable: viewport);
-    await tester.ensureVisible(avg);
-    await tester.enterText(avg, '124');
-    await tester.ensureVisible(max);
-    await tester.enterText(max, '156');
-    await tester.ensureVisible(calories);
-    await tester.enterText(calories, '45.5');
+    await toggle(header);
+    await enter(avg, '124');
+    await enter(max, '156');
+    await enter(calories, '45.5');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(header, -180, scrollable: viewport);
-    await tester.ensureVisible(header);
-    await tester.tap(header);
-    await tester.pumpAndSettle();
+    await toggle(header, step: -180);
     expect(row, findsNothing);
-    await tester.tap(header);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(avg, 180, scrollable: viewport);
+    await toggle(header, step: -180);
+    await reveal(avg, viewport);
     expect(tester.widget<TextField>(avg).controller!.text, '124');
+    await reveal(max, viewport);
+    expect(tester.widget<TextField>(max).controller!.text, '156');
+    await reveal(calories, viewport);
     expect(tester.widget<TextField>(calories).controller!.text, '45.5');
-    await tester.scrollUntilVisible(header, -180, scrollable: viewport);
-    await tester.ensureVisible(header);
-    await tester.tap(header);
-    await tester.pumpAndSettle();
+    await toggle(header, step: -180);
 
     final secondHeader = find.byKey(const ValueKey('routine-log-section-2'));
-    await tester.scrollUntilVisible(secondHeader, 180, scrollable: viewport);
-    await tester.ensureVisible(secondHeader);
-    await tester.tap(secondHeader);
-    await tester.pumpAndSettle();
+    await toggle(secondHeader);
     final secondMax = find.byKey(const ValueKey('routine-log-metric-max-2'));
-    await tester.scrollUntilVisible(secondMax, 180, scrollable: viewport);
-    await tester.ensureVisible(secondMax);
+    await reveal(secondMax, viewport);
     expect(tester.widget<TextField>(secondMax).controller!.text, isEmpty);
-    await tester.enterText(secondMax, '170');
+    await enter(secondMax, '170');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('routine-log-save')));
+    final save = find.byKey(const ValueKey('routine-log-save'));
+    expect(save.hitTestable(), findsOneWidget);
+    await tester.tap(save.hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('routine-log-confirm')));
+    final confirm = find.byKey(const ValueKey('routine-log-confirm'));
+    expect(confirm.hitTestable(), findsOneWidget);
+    await tester.tap(confirm.hitTestable());
     await tester.pumpAndSettle();
     final saved = fit.sessions.single;
     expect(saved.sectionMetrics[0]!.avgBpm, 124);
@@ -167,13 +185,12 @@ void main() {
     final detail = find.byKey(const ValueKey('routine-log-detail-scroll'));
     final detailViewport = find.descendant(of: detail, matching: find.byType(Scrollable)).first;
     final detailHeader = find.byKey(const ValueKey('routine-detail-section-0'));
-    await tester.scrollUntilVisible(detailHeader, 180, scrollable: detailViewport);
-    await tester.ensureVisible(detailHeader);
+    await reveal(detailHeader, detailViewport);
     expect(find.byKey(const ValueKey('routine-detail-set-0')), findsNothing);
-    await tester.tap(detailHeader);
+    await tester.tap(detailHeader.hitTestable());
     await tester.pumpAndSettle();
     final value = find.text('45.5');
-    await tester.scrollUntilVisible(value, 180, scrollable: detailViewport);
+    await reveal(value, detailViewport);
     expect(value, findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
