@@ -3,6 +3,14 @@ import 'app_localizations.dart';
 /// Structured workout copy. Untranslated locales deliberately fall back to English.
 /// Keep data keys (filters, snapshots and notation) independent of display language.
 enum CoahosCopy {
+  sectionMetrics,
+  sectionAvgBpm,
+  sectionMaxBpm,
+  sectionCalories,
+  sectionMetricsHint,
+  invalidSectionMetrics,
+  sectionMetricsNotRecorded,
+  sectionMetricsRecorded,
   workoutCompletion,
   readyToSave,
   needsValues,
@@ -265,6 +273,14 @@ enum CoahosCopy {
 const coahosNotationExample = 'Name: Example\n[\n#Warmup\nRope jump: 3 min\n]\n(Squat <eq bar, plate 40kg> * 5) * 2';
 
 const _en = <CoahosCopy, String>{
+  CoahosCopy.sectionMetrics: 'Section metrics (optional)',
+  CoahosCopy.sectionAvgBpm: 'Avg BPM',
+  CoahosCopy.sectionMaxBpm: 'Max BPM',
+  CoahosCopy.sectionCalories: 'Calories burned (kcal)',
+  CoahosCopy.sectionMetricsHint: 'Enter your recorded heart rate and calories if available.',
+  CoahosCopy.invalidSectionMetrics: 'Check BPM (1–300), average ≤ maximum, and calories (0–100000). Leave unknown values blank.',
+  CoahosCopy.sectionMetricsNotRecorded: 'No section metrics recorded',
+  CoahosCopy.sectionMetricsRecorded: 'Metrics recorded',
   CoahosCopy.workoutCompletion: 'Workout completion',
   CoahosCopy.readyToSave: 'Ready to save',
   CoahosCopy.needsValues: 'Needs values',
@@ -525,6 +541,14 @@ const _en = <CoahosCopy, String>{
 };
 
 const _es = <CoahosCopy, String>{
+  CoahosCopy.sectionMetrics: 'Métricas de sección (opcional)',
+  CoahosCopy.sectionAvgBpm: 'FC media (lpm)',
+  CoahosCopy.sectionMaxBpm: 'FC máx. (lpm)',
+  CoahosCopy.sectionCalories: 'Calorías quemadas (kcal)',
+  CoahosCopy.sectionMetricsHint: 'Introduce la frecuencia cardiaca y las calorías registradas si están disponibles.',
+  CoahosCopy.invalidSectionMetrics: 'Comprueba FC (1–300), media ≤ máxima y calorías (0–100000). Deja en blanco lo desconocido.',
+  CoahosCopy.sectionMetricsNotRecorded: 'Sin métricas registradas',
+  CoahosCopy.sectionMetricsRecorded: 'Métricas registradas',
   CoahosCopy.workoutCompletion: 'Sesión completada',
   CoahosCopy.readyToSave: 'Listo para guardar',
   CoahosCopy.needsValues: 'Faltan valores',
@@ -760,6 +784,14 @@ const _es = <CoahosCopy, String>{
 };
 
 const _de = <CoahosCopy, String>{
+  CoahosCopy.sectionMetrics: 'Abschnittswerte (optional)',
+  CoahosCopy.sectionAvgBpm: 'Ø HF (bpm)',
+  CoahosCopy.sectionMaxBpm: 'Max. HF (bpm)',
+  CoahosCopy.sectionCalories: 'Kalorienverbrauch (kcal)',
+  CoahosCopy.sectionMetricsHint: 'Trage Herzfrequenz und Kalorien ein, falls aufgezeichnet.',
+  CoahosCopy.invalidSectionMetrics: 'Prüfe HF (1–300), Mittelwert ≤ Maximum und Kalorien (0–100000). Unbekannte Werte leer lassen.',
+  CoahosCopy.sectionMetricsNotRecorded: 'Keine Abschnittswerte erfasst',
+  CoahosCopy.sectionMetricsRecorded: 'Werte erfasst',
   CoahosCopy.workoutCompletion: 'Trainingsabschluss',
   CoahosCopy.readyToSave: 'Bereit zum Speichern',
   CoahosCopy.needsValues: 'Werte fehlen',
@@ -995,6 +1027,14 @@ const _de = <CoahosCopy, String>{
 };
 
 const _fa = <CoahosCopy, String>{
+  CoahosCopy.sectionMetrics: 'اطلاعات بخش (اختیاری)',
+  CoahosCopy.sectionAvgBpm: 'میانگین BPM',
+  CoahosCopy.sectionMaxBpm: 'بیشترین BPM',
+  CoahosCopy.sectionCalories: 'کالری مصرف‌شده (kcal)',
+  CoahosCopy.sectionMetricsHint: 'در صورت دسترسی، ضربان قلب و کالری ثبت‌شده را وارد کن.',
+  CoahosCopy.invalidSectionMetrics: 'ضربان قلب (۱ تا ۳۰۰)، میانگین ≤ بیشینه و کالری (۰ تا ۱۰۰۰۰۰) را بررسی کن. مقادیر نامشخص را خالی بگذار.',
+  CoahosCopy.sectionMetricsNotRecorded: 'اطلاعات این بخش ثبت نشده',
+  CoahosCopy.sectionMetricsRecorded: 'اطلاعات ثبت شده',
   CoahosCopy.workoutCompletion: 'تکمیل تمرین',
   CoahosCopy.readyToSave: 'آماده ثبت',
   CoahosCopy.needsValues: 'نیاز به مقدار',

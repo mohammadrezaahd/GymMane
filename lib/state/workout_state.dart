@@ -2198,6 +2198,14 @@ mixin WorkoutState on FitCore, SettingsState, LibraryState, PlacesState, StatsSt
       }
     }
     if (details.missed.any((m) => !sequences.add(m.target.sequence))) return false;
+    if (entry.sectionMetrics.isNotEmpty) {
+      final sectionIds = routineLogSections([
+        for (final exercise in entry.exercises)
+          for (final set in exercise.sets) set.logTarget!,
+        for (final miss in details.missed) miss.target,
+      ]).map((section) => section.startSequence).toSet();
+      if (entry.sectionMetrics.keys.any((id) => !sectionIds.contains(id))) return false;
+    }
     final nextRoutine = routineById(entry.routineId!);
     // Compare workout chronology, not the time at which a backfill was entered.
     // A replacement may update the routine only if no newer workout exists.

@@ -77,6 +77,28 @@ List<RoutineLogTarget> routineLogTargets(
   return List.unmodifiable(out);
 }
 
+/// A named section is identified by its name in the historical snapshot,
+/// not by the current routine. Unsectioned movements share their own section.
+class RoutineLogSection {
+  RoutineLogSection(this.title, Iterable<RoutineLogTarget> targets)
+      : targets = List.unmodifiable(targets);
+
+  final String? title;
+  final List<RoutineLogTarget> targets;
+  int get startSequence => targets.first.sequence;
+}
+
+List<RoutineLogSection> routineLogSections(Iterable<RoutineLogTarget> targets) {
+  final groups = <String?, List<RoutineLogTarget>>{};
+  final ordered = targets.toList()..sort((a, b) => a.sequence.compareTo(b.sequence));
+  for (final target in ordered) {
+    groups.putIfAbsent(target.section, () => []).add(target);
+  }
+  return List.unmodifiable([
+    for (final entry in groups.entries) RoutineLogSection(entry.key, entry.value),
+  ]);
+}
+
 /// A completed set requires an explicitly provided actual. Zero reps can be
 /// recorded (e.g. a failed attempt), but absent values never become completed.
 LoggedSet? routineLogActual(
@@ -146,6 +168,7 @@ LoggedSession buildRoutineLog({
   String note = '',
   DateTime? previousAnchor,
   RoutineRunTiming? timing,
+  Map<int, RoutineSectionMetrics> sectionMetrics = const {},
 }) {
   final date = DateTime(day.year, day.month, day.day);
   final now = DateTime.now();
@@ -158,6 +181,10 @@ LoggedSession buildRoutineLog({
       skipped.any((id) => !ids.contains(id))) throw ArgumentError('Invalid target selection');
   if (timing != null && timing.movements.any((m) => !ids.contains(m.sequence))) {
     throw ArgumentError('Timing does not belong to this workout');
+  }
+  final sectionIds = routineLogSections(targets).map((section) => section.startSequence).toSet();
+  if (sectionMetrics.keys.any((id) => !sectionIds.contains(id))) {
+    throw ArgumentError('Metrics do not belong to this workout section');
   }
   final logged = <LoggedExercise>[];
   final misses = <RoutineLogMiss>[];
@@ -188,6 +215,8 @@ LoggedSession buildRoutineLog({
     timing == null ? minutes * 60 : timing.totalMs ~/ 1000, logged,
     routineId: routineId,
     name: templateName,
+    sectionMetrics: {for (final entry in sectionMetrics.entries)
+      if (!entry.value.isEmpty) entry.key: entry.value},
     routineLog: RoutineLogDetails(day: date, templateName: templateName, note: note.trim(), missed: misses, timing: timing),
   );
 }

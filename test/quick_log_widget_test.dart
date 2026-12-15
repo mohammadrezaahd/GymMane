@@ -82,6 +82,103 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('multiple sections collapse, retain draft measurements and persist independently', (tester) async {
+    final routine = makeRoutine();
+    final first = routine.exerciseIds.single;
+    final second = fit.allExercises.firstWhere((e) => e.id != first && fit.modeOf(e.id).isEmpty);
+    fit.toggleRoutineExercise(routine.id, second.id);
+    fit.setPlannedSets(routine.id, second.id, const [PlannedSet(reps: 6, weightKg: 15)]);
+    routine.sections[first] = 'Warmup';
+    routine.sections[second.id] = 'Strength';
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.dark,
+      home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () => openRoutineLogEditor(context, routine, day: DateTime(2021, 6, 7)),
+        child: const Text('Open log'),
+      )))));
+    await tester.tap(find.text('Open log'));
+    await tester.pumpAndSettle();
+    final log = find.byKey(const ValueKey('routine-log-scroll'));
+    final viewport = find.descendant(of: log, matching: find.byType(Scrollable)).first;
+    final header = find.byKey(const ValueKey('routine-log-section-0'));
+    final row = find.byKey(const ValueKey('routine-log-set-0'));
+    final avg = find.byKey(const ValueKey('routine-log-metric-avg-0'));
+    final max = find.byKey(const ValueKey('routine-log-metric-max-0'));
+    final calories = find.byKey(const ValueKey('routine-log-metric-calories-0'));
+
+    await tester.scrollUntilVisible(header, 180, scrollable: viewport);
+    await tester.ensureVisible(header);
+    expect(row, findsNothing);
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(avg, 180, scrollable: viewport);
+    await tester.ensureVisible(avg);
+    await tester.enterText(avg, '124');
+    await tester.ensureVisible(max);
+    await tester.enterText(max, '156');
+    await tester.ensureVisible(calories);
+    await tester.enterText(calories, '45.5');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(header, -180, scrollable: viewport);
+    await tester.ensureVisible(header);
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    expect(row, findsNothing);
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(avg, 180, scrollable: viewport);
+    expect(tester.widget<TextField>(avg).controller!.text, '124');
+    expect(tester.widget<TextField>(calories).controller!.text, '45.5');
+    await tester.scrollUntilVisible(header, -180, scrollable: viewport);
+    await tester.ensureVisible(header);
+    await tester.tap(header);
+    await tester.pumpAndSettle();
+
+    final secondHeader = find.byKey(const ValueKey('routine-log-section-2'));
+    await tester.scrollUntilVisible(secondHeader, 180, scrollable: viewport);
+    await tester.ensureVisible(secondHeader);
+    await tester.tap(secondHeader);
+    await tester.pumpAndSettle();
+    final secondMax = find.byKey(const ValueKey('routine-log-metric-max-2'));
+    await tester.scrollUntilVisible(secondMax, 180, scrollable: viewport);
+    await tester.ensureVisible(secondMax);
+    expect(tester.widget<TextField>(secondMax).controller!.text, isEmpty);
+    await tester.enterText(secondMax, '170');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('routine-log-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('routine-log-confirm')));
+    await tester.pumpAndSettle();
+    final saved = fit.sessions.single;
+    expect(saved.sectionMetrics[0]!.avgBpm, 124);
+    expect(saved.sectionMetrics[0]!.maxBpm, 156);
+    expect(saved.sectionMetrics[0]!.caloriesKcal, 45.5);
+    expect(saved.sectionMetrics[2]!.avgBpm, isNull);
+    expect(saved.sectionMetrics[2]!.maxBpm, 170);
+    expect(saved.sectionMetrics[2]!.caloriesKcal, isNull);
+    expect(saved.setCount, 3);
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.dark,
+      home: Scaffold(body: StructuredWorkoutView(session: saved))));
+    await tester.pumpAndSettle();
+    final detail = find.byKey(const ValueKey('routine-log-detail-scroll'));
+    final detailViewport = find.descendant(of: detail, matching: find.byType(Scrollable)).first;
+    final detailHeader = find.byKey(const ValueKey('routine-detail-section-0'));
+    await tester.scrollUntilVisible(detailHeader, 180, scrollable: detailViewport);
+    await tester.ensureVisible(detailHeader);
+    expect(find.byKey(const ValueKey('routine-detail-set-0')), findsNothing);
+    await tester.tap(detailHeader);
+    await tester.pumpAndSettle();
+    final value = find.text('45.5');
+    await tester.scrollUntilVisible(value, 180, scrollable: detailViewport);
+    expect(value, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('the clock owns pause and resume, while one set of numbers stays editable', (tester) async {
     final routine = makeRoutine();
     fit.structuredRoutinePlayerEnabled = true;

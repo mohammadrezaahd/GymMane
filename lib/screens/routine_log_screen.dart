@@ -315,6 +315,122 @@ class _StatStrip extends StatelessWidget {
   });
 }
 
+String _sectionTitle(RoutineLogSection section) =>
+    section.title ?? t.coahosCopy(CoahosCopy.outsideSection);
+
+class _SectionAccordion extends StatelessWidget {
+  const _SectionAccordion({required this.section, required this.expanded,
+    required this.onToggle, required this.subtitle, required this.children,
+    required this.keyPrefix});
+  final RoutineLogSection section;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final String subtitle, keyPrefix;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: _Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ListTile(
+        key: ValueKey('$keyPrefix-section-${section.startSequence}'),
+        onTap: onToggle,
+        title: Text(_sectionTitle(section), style: TextStyle(
+          fontSize: 17, fontWeight: FontWeight.w800, color: context.gc.accent)),
+        subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: context.gc.textSecondary)),
+        trailing: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+      ),
+      if (expanded) ...[
+        Divider(height: 1, color: context.gc.border),
+        Padding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
+      ],
+    ])),
+  );
+}
+
+/// Controllers are owned by the editor, so hiding a section, filtering, or
+/// recycling a sliver child cannot discard the user's draft measurements.
+class _SectionMetricDraft {
+  _SectionMetricDraft(RoutineSectionMetrics? saved)
+    : avg = TextEditingController(text: saved?.avgBpm?.toString() ?? ''),
+      max = TextEditingController(text: saved?.maxBpm?.toString() ?? ''),
+      calories = TextEditingController(text: saved?.caloriesKcal == null ? '' : _number(saved!.caloriesKcal!));
+
+  final TextEditingController avg, max, calories;
+  bool get hasValues => [avg, max, calories].any((c) => c.text.trim().isNotEmpty);
+  RoutineSectionMetrics read() => RoutineSectionMetrics.fromInputs(avg.text, max.text, calories.text);
+
+  void dispose() {
+    avg.dispose(); max.dispose(); calories.dispose();
+  }
+}
+
+class _SectionMetricsEditor extends StatelessWidget {
+  const _SectionMetricsEditor({required this.section, required this.draft, required this.onChanged});
+  final RoutineLogSection section;
+  final _SectionMetricDraft draft;
+  final VoidCallback onChanged;
+
+  Widget _field(String id, CoahosCopy label, TextEditingController controller, {bool decimal = false}) =>
+    TextField(
+      key: ValueKey('routine-log-metric-$id-${section.startSequence}'),
+      controller: controller, onChanged: (_) => onChanged(),
+      keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+      textInputAction: decimal ? TextInputAction.done : TextInputAction.next,
+      decoration: InputDecoration(labelText: t.coahosCopy(label), hintText: '—',
+        border: const OutlineInputBorder(), isDense: true),
+    );
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 10, 2, 2),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Divider(height: 18, color: context.gc.border),
+      Text(t.coahosCopy(CoahosCopy.sectionMetrics),
+        style: TextStyle(fontWeight: FontWeight.w800, color: context.gc.text)),
+      const SizedBox(height: 4),
+      Text(t.coahosCopy(CoahosCopy.sectionMetricsHint),
+        style: TextStyle(fontSize: 12, color: context.gc.textSecondary)),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: _field('avg', CoahosCopy.sectionAvgBpm, draft.avg)),
+        const SizedBox(width: 8),
+        Expanded(child: _field('max', CoahosCopy.sectionMaxBpm, draft.max)),
+      ]),
+      const SizedBox(height: 10),
+      _field('calories', CoahosCopy.sectionCalories, draft.calories, decimal: true),
+    ]),
+  );
+}
+
+class _SectionMetricsSummary extends StatelessWidget {
+  const _SectionMetricsSummary({required this.metrics});
+  final RoutineSectionMetrics? metrics;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = metrics;
+    if (data == null || data.isEmpty) return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 8, 2, 2),
+      child: Text(t.coahosCopy(CoahosCopy.sectionMetricsNotRecorded),
+        style: TextStyle(fontSize: 12, color: context.gc.textSecondary)),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(2, 8, 2, 2),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Divider(height: 16, color: context.gc.border),
+        _StatStrip(values: [
+          (t.coahosCopy(CoahosCopy.sectionAvgBpm), data.avgBpm?.toString() ?? '—'),
+          (t.coahosCopy(CoahosCopy.sectionMaxBpm), data.maxBpm?.toString() ?? '—'),
+          (t.coahosCopy(CoahosCopy.sectionCalories),
+            data.caloriesKcal == null ? '—' : _number(data.caloriesKcal!)),
+        ]),
+      ]),
+    );
+  }
+}
+
 class _LogEditor extends StatefulWidget {
   const _LogEditor({required this.routineId, required this.templateName, required this.targets,
     required this.day, this.original});
@@ -339,9 +455,15 @@ class _LogEditorState extends State<_LogEditor> {
   late final TextEditingController _minutes = TextEditingController(
     text: (widget.original?.durationSec ?? 0) > 0 ? '${widget.original!.durationSec ~/ 60}' : '');
   late final TextEditingController _note = TextEditingController(text: widget.original?.routineLog?.note ?? '');
+  late final _sections = routineLogSections(widget.targets);
+  late final Set<int> _expanded = {if (_sections.length == 1) _sections.first.startSequence};
+  late final Map<int, _SectionMetricDraft> _metrics = {
+    for (final section in _sections)
+      section.startSequence: _SectionMetricDraft(widget.original?.sectionMetrics[section.startSequence]),
+  };
   String _query = '';
   String _filter = 'All';
-  String? _section;
+  int? _section;
   bool _dirty = false;
   bool _saving = false;
   String? _error;
@@ -349,7 +471,7 @@ class _LogEditorState extends State<_LogEditor> {
   int get _pending => widget.targets.length - _actuals.length - _skipped.length;
 
   List<RoutineLogTarget> get _visible => widget.targets.where((target) {
-    if (_section != null && (target.section ?? 'Outside section') != _section) return false;
+    if (_section != null && !_sections.firstWhere((s) => s.startSequence == _section).targets.contains(target)) return false;
     if (_filter == 'Completed' && !_actuals.containsKey(target.sequence)) return false;
     if (_filter == 'Skipped' && !_skipped.contains(target.sequence)) return false;
     if (_filter == 'Pending' && (_actuals.containsKey(target.sequence) || _skipped.contains(target.sequence))) return false;
@@ -359,6 +481,7 @@ class _LogEditorState extends State<_LogEditor> {
   @override
   void dispose() {
     _minutes.dispose(); _note.dispose();
+    for (final draft in _metrics.values) { draft.dispose(); }
     super.dispose();
   }
 
@@ -406,6 +529,20 @@ class _LogEditorState extends State<_LogEditor> {
 
   Future<void> _save() async {
     if (_saving) return;
+    FocusScope.of(context).unfocus();
+    final metrics = <int, RoutineSectionMetrics>{};
+    for (final section in _sections) {
+      try {
+        final data = _metrics[section.startSequence]!.read();
+        if (!data.isEmpty) metrics[section.startSequence] = data;
+      } on FormatException {
+        _showMetricsError(section);
+        return;
+      } on ArgumentError {
+        _showMetricsError(section);
+        return;
+      }
+    }
     final text = _minutes.text.trim();
     final minutes = text.isEmpty ? 0 : int.tryParse(text);
     if (minutes == null || minutes < 0 || minutes > 1440) {
@@ -435,6 +572,7 @@ class _LogEditorState extends State<_LogEditor> {
         targets: widget.targets, actuals: _actuals, skipped: _skipped, minutes: minutes, note: _note.text,
         previousAnchor: widget.original?.date,
         timing: widget.original?.routineLog?.timing,
+        sectionMetrics: metrics,
       );
       if (!fit.saveStructuredWorkout(entry, replacing: widget.original)) {
         setState(() { _saving = false; _error = 'The log could not be saved. Reopen it and try again.'; });
@@ -445,6 +583,16 @@ class _LogEditorState extends State<_LogEditor> {
     } on ArgumentError catch (error) {
       setState(() { _saving = false; _error = error.message.toString(); });
     }
+  }
+
+  void _showMetricsError(RoutineLogSection section) {
+    setState(() {
+      _query = '';
+      _filter = 'All';
+      _section = null;
+      _expanded.add(section.startSequence);
+      _error = '${_sectionTitle(section)}: ${t.coahosCopy(CoahosCopy.invalidSectionMetrics)}';
+    });
   }
 
   Widget _row(RoutineLogTarget target) {
@@ -504,7 +652,11 @@ class _LogEditorState extends State<_LogEditor> {
     final gc = context.gc;
     final visible = _visible;
     final total = widget.targets.length;
-    final sections = widget.targets.map((t) => t.section ?? 'Outside section').toSet().toList();
+    final visibleIds = visible.map((t) => t.sequence).toSet();
+    final visibleSections = _sections.where((s) =>
+      s.targets.any((t) => visibleIds.contains(t.sequence))).toList();
+    final allExpanded = visibleSections.isNotEmpty &&
+      visibleSections.every((s) => _expanded.contains(s.startSequence));
     final progress = total == 0 ? 0.0 : (_actuals.length + _skipped.length) / total;
     return PopScope(
       canPop: false,
@@ -568,29 +720,55 @@ class _LogEditorState extends State<_LogEditor> {
                           selected: _filter == state, onSelected: (_) => setState(() => _filter = state)),
                     ]),
                     const SizedBox(height: 10),
-                    Wrap(spacing: 8, runSpacing: 6, children: [
-                      ChoiceChip(label: Text(t.coahosCopy(CoahosCopy.allSections)), selected: _section == null, onSelected: (_) => setState(() => _section = null)),
-                      for (final section in sections)
-                        ChoiceChip(label: Text(section), selected: _section == section, onSelected: (_) => setState(() => _section = section)),
+                    if (_sections.length > 1)
+                      Wrap(spacing: 8, runSpacing: 6, children: [
+                        ChoiceChip(label: Text(t.coahosCopy(CoahosCopy.allSections)), selected: _section == null,
+                          onSelected: (_) => setState(() => _section = null)),
+                        for (final section in _sections)
+                          ChoiceChip(label: Text(_sectionTitle(section)), selected: _section == section.startSequence,
+                            onSelected: (_) => setState(() {
+                              _section = section.startSequence;
+                              _expanded.add(section.startSequence);
+                            })),
+                      ]),
+                    Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                      Text('${visible.length} sets', style: TextStyle(color: gc.textSecondary, fontSize: 12)),
+                      if (visibleSections.isNotEmpty)
+                        TextButton(onPressed: () => setState(() {
+                          if (allExpanded) {
+                            _expanded.removeAll(visibleSections.map((s) => s.startSequence));
+                          } else {
+                            _expanded.addAll(visibleSections.map((s) => s.startSequence));
+                          }
+                        }), child: Text(t.coahosCopy(allExpanded ? CoahosCopy.collapseAllSections : CoahosCopy.expandAllSections))),
                     ]),
-                    const SizedBox(height: 10),
-                    Text('${visible.length} sets',
-                      style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                     if (visible.isEmpty) Padding(padding: const EdgeInsets.all(24),
                       child: Text(t.coahosCopy(CoahosCopy.noSetsMatchTheseFilters), textAlign: TextAlign.center, style: TextStyle(color: gc.textSecondary))),
                   ]),
                 )),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(18, 0, 18, 18),
-                  sliver: SliverList.builder(itemCount: visible.length, itemBuilder: (_, i) {
-                    final target = visible[i];
-                    final previous = i == 0 ? null : visible[i - 1];
-                    final newSection = previous == null || previous.section != target.section;
-                    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      if (newSection) Padding(padding: const EdgeInsets.fromLTRB(2, 14, 2, 8),
-                        child: Text(target.section ?? 'Outside section', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: gc.accent))),
-                      _row(target),
-                    ]);
+                  sliver: SliverList.builder(itemCount: visibleSections.length, itemBuilder: (_, i) {
+                    final section = visibleSections[i];
+                    final id = section.startSequence;
+                    final isExpanded = _expanded.contains(id);
+                    final completed = section.targets.where((t) => _actuals.containsKey(t.sequence)).length;
+                    final rows = section.targets.where((t) => visibleIds.contains(t.sequence)).toList();
+                    return _SectionAccordion(
+                      section: section, keyPrefix: 'routine-log', expanded: isExpanded,
+                      subtitle: '$completed/${section.targets.length} $_readyLabel'
+                        '${_metrics[id]!.hasValues ? " · ${t.coahosCopy(CoahosCopy.sectionMetricsRecorded)}" : ""}',
+                      onToggle: () => setState(() {
+                        if (!_expanded.remove(id)) _expanded.add(id);
+                      }),
+                      children: [
+                        if (isExpanded) ...[
+                          for (final target in rows) _row(target),
+                          _SectionMetricsEditor(section: section, draft: _metrics[id]!,
+                            onChanged: () => _update(() {})),
+                        ],
+                      ],
+                    );
                   }),
                 ),
               ],
@@ -735,6 +913,20 @@ class StructuredWorkoutView extends StatefulWidget {
 class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
   String _filter = 'All';
   String _query = '';
+  late Set<int> _expanded = _initialExpanded();
+
+  Set<int> _initialExpanded() {
+    final sections = routineLogSections(_savedTargets(widget.session));
+    return {if (sections.length == 1) sections.first.startSequence};
+  }
+
+  @override
+  void didUpdateWidget(covariant StructuredWorkoutView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session.date != widget.session.date) {
+      _expanded = _initialExpanded();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -751,6 +943,12 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
       if (_filter == 'Unlogged' && (actuals.containsKey(target.sequence) || skipped.contains(target.sequence))) return false;
       return target.exerciseName.toLowerCase().contains(_query.trim().toLowerCase());
     }).toList();
+    final visibleIds = visible.map((t) => t.sequence).toSet();
+    final sections = routineLogSections(targets);
+    final visibleSections = sections.where((s) =>
+      s.targets.any((t) => visibleIds.contains(t.sequence))).toList();
+    final allExpanded = visibleSections.isNotEmpty &&
+      visibleSections.every((s) => _expanded.contains(s.startSequence));
     final reps = session.exercises.fold<int>(0, (sum, e) => sum + e.sets.fold<int>(0, (n, s) =>
       n + (s.sided ? s.left! + s.right! : s.reps)));
     return SafeArea(child: Column(children: [
@@ -764,7 +962,7 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
       ),
       Expanded(child: Center(child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1000),
-        child: CustomScrollView(slivers: [
+        child: CustomScrollView(key: const ValueKey('routine-log-detail-scroll'), slivers: [
           SliverToBoxAdapter(child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -805,18 +1003,55 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                 for (final value in ['All', 'Completed', 'Skipped', 'Unlogged'])
                   ChoiceChip(label: Text(_filterLabel(value)), selected: _filter == value, onSelected: (_) => setState(() => _filter = value)),
               ]),
+              if (visibleSections.isNotEmpty)
+                Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
+                  onPressed: () => setState(() {
+                    if (allExpanded) {
+                      _expanded.removeAll(visibleSections.map((s) => s.startSequence));
+                    } else {
+                      _expanded.addAll(visibleSections.map((s) => s.startSequence));
+                    }
+                  }), child: Text(t.coahosCopy(allExpanded ? CoahosCopy.collapseAllSections : CoahosCopy.expandAllSections)),
+                )),
               if (visible.isEmpty) Padding(padding: EdgeInsets.all(16), child: Text(t.coahosCopy(CoahosCopy.noMatchingSets))),
             ]),
           )),
           SliverPadding(padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-            sliver: SliverList.builder(itemCount: visible.length, itemBuilder: (_, i) {
-              final target = visible[i];
-              final actual = actuals[target.sequence];
-              final prev = i == 0 ? null : visible[i - 1];
-              return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (prev == null || prev.section != target.section)
-                  Padding(padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
-                    child: Text(target.section ?? 'Outside section', style: TextStyle(fontSize: 17, color: gc.accent, fontWeight: FontWeight.w800))),
+            sliver: SliverList.builder(itemCount: visibleSections.length, itemBuilder: (_, i) {
+              final section = visibleSections[i];
+              final id = section.startSequence;
+              final isExpanded = _expanded.contains(id);
+              final rows = section.targets.where((t) => visibleIds.contains(t.sequence)).toList();
+              final completed = section.targets.where((t) => actuals.containsKey(t.sequence)).length;
+              final metrics = session.sectionMetrics[id];
+              return _SectionAccordion(
+                section: section, keyPrefix: 'routine-detail', expanded: isExpanded,
+                subtitle: '$completed/${section.targets.length} ${_filterLabel('Completed')}'
+                  '${metrics != null && !metrics.isEmpty ? " · ${t.coahosCopy(CoahosCopy.sectionMetricsRecorded)}" : ""}',
+                onToggle: () => setState(() {
+                  if (!_expanded.remove(id)) _expanded.add(id);
+                }),
+                children: [
+                  if (isExpanded) ...[
+                    for (final target in rows)
+                      _savedRow(context, target, actuals[target.sequence], skipped, timing),
+                    _SectionMetricsSummary(metrics: metrics),
+                  ],
+                ],
+              );
+            })),
+        ]),
+      ))),
+    ]));
+  }
+
+  Widget _savedRow(BuildContext context, RoutineLogTarget target, LoggedSet? actual,
+      Set<int> skipped, RoutineRunTiming? timing) {
+    final gc = context.gc;
+    return Padding(
+      key: ValueKey('routine-detail-set-${target.sequence}'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child:
                 _Panel(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Row(children: [
                     Expanded(child: Text('${target.sequence + 1}. ${target.exerciseName}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800))),
@@ -838,12 +1073,7 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
                   ],
                   if (actual?.note.isNotEmpty == true) Padding(padding: const EdgeInsets.only(top: 8), child: Text(actual!.note)),
                 ]))),
-                const SizedBox(height: 8),
-              ]);
-            })),
-        ]),
-      ))),
-    ]));
+    );
   }
 }
 

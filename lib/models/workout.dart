@@ -164,8 +164,48 @@ class LoggedExercise {
       );
 }
 
+/// Optional, manually entered measurements for a section of a workout.
+class RoutineSectionMetrics {
+  RoutineSectionMetrics({this.avgBpm, this.maxBpm, this.caloriesKcal}) {
+    if ((avgBpm != null && (avgBpm! < 1 || avgBpm! > 300)) ||
+        (maxBpm != null && (maxBpm! < 1 || maxBpm! > 300)) ||
+        (avgBpm != null && maxBpm != null && avgBpm! > maxBpm!) ||
+        (caloriesKcal != null && (!caloriesKcal!.isFinite || caloriesKcal! < 0 ||
+          caloriesKcal! > 100000))) {
+      throw ArgumentError('Invalid section metrics');
+    }
+  }
+
+  final int? avgBpm, maxBpm;
+  final double? caloriesKcal;
+  bool get isEmpty => avgBpm == null && maxBpm == null && caloriesKcal == null;
+
+  factory RoutineSectionMetrics.fromInputs(String avg, String max, String calories) {
+    final a = avg.trim(), m = max.trim(), c = calories.trim().replaceAll(',', '.');
+    final avgBpm = int.tryParse(a), maxBpm = int.tryParse(m);
+    final kcal = double.tryParse(c);
+    if ((a.isNotEmpty && avgBpm == null) || (m.isNotEmpty && maxBpm == null) ||
+        (c.isNotEmpty && kcal == null)) throw const FormatException('Invalid section metrics');
+    return RoutineSectionMetrics(avgBpm: avgBpm, maxBpm: maxBpm, caloriesKcal: kcal);
+  }
+
+  Map<String, dynamic> toJson() => {
+    if (avgBpm != null) 'avgBpm': avgBpm,
+    if (maxBpm != null) 'maxBpm': maxBpm,
+    if (caloriesKcal != null) 'caloriesKcal': caloriesKcal,
+  };
+
+  factory RoutineSectionMetrics.fromJson(Map<String, dynamic> j) => RoutineSectionMetrics(
+    avgBpm: (j['avgBpm'] as num?)?.toInt(),
+    maxBpm: (j['maxBpm'] as num?)?.toInt(),
+    caloriesKcal: (j['caloriesKcal'] as num?)?.toDouble(),
+  );
+}
+
 class LoggedSession {
-  LoggedSession(this.date, this.durationSec, this.exercises, {this.routineId, this.name, this.hrAvg, this.hrMax, this.sleep, this.energy, this.stars, this.strain, this.deload = false, this.route, this.routineLog}) {
+  LoggedSession(this.date, this.durationSec, this.exercises, {this.routineId, this.name, this.hrAvg, this.hrMax, this.sleep, this.energy, this.stars, this.strain, this.deload = false, this.route, this.routineLog,
+    Map<int, RoutineSectionMetrics> sectionMetrics = const {}})
+    : sectionMetrics = Map.unmodifiable(sectionMetrics) {
     for (final e in exercises) {
       e.on ??= date;
     }
@@ -184,6 +224,9 @@ class LoggedSession {
   final bool deload;
   RouteTrack? route;
   final RoutineLogDetails? routineLog;
+  /// Keyed by the first sequence in each section of the saved target snapshot.
+  /// Kept at session level so existing cloud metadata edits preserve the field.
+  final Map<int, RoutineSectionMetrics> sectionMetrics;
 
   DateTime get day => routineLog?.day ?? date.subtract(Duration(seconds: durationSec));
   double get volume => exercises.fold(0.0, (s, e) => s + (e..on ??= date).volume);
@@ -204,6 +247,8 @@ class LoggedSession {
         if (deload) 'dl': true,
         if (route != null) 'rt': route!.toJson(),
         if (routineLog != null) 'rlg': routineLog!.toJson(),
+        if (sectionMetrics.isNotEmpty) 'sectionMetrics': sectionMetrics.map(
+          (key, value) => MapEntry('$key', value.toJson())),
       };
   factory LoggedSession.fromJson(Map<String, dynamic> j) => LoggedSession(
         DateTime.parse(j['d'] as String),
@@ -220,6 +265,9 @@ class LoggedSession {
         deload: j['dl'] == true,
         route: RouteTrack.fromJson(j['rt']),
         routineLog: j['rlg'] is Map ? RoutineLogDetails.fromJson((j['rlg'] as Map).cast<String, dynamic>()) : null,
+        sectionMetrics: (j['sectionMetrics'] as Map? ?? const {}).map<int, RoutineSectionMetrics>(
+          (key, value) => MapEntry(int.parse(key.toString()),
+            RoutineSectionMetrics.fromJson((value as Map).cast<String, dynamic>()))),
       );
 }
 

@@ -134,9 +134,9 @@ jobs:
 
   signed-draft:
     name: Owner-signed APK (protected environment)
-    # Explicit, one-time owner-approved v0.5.1 release promotion. All normal
+    # Explicit, one-time owner-approved v0.5.2 release promotion. All normal
     # pushes remain unsigned; the protected signing environment still applies.
-    if: github.ref == 'refs/heads/release/coahos-android' && ((github.event_name == 'workflow_dispatch' && inputs.sign) || (github.event_name == 'push' && github.event.head_commit.message == 'Release coahOS v0.5.1 (owner-approved)'))
+    if: github.ref == 'refs/heads/release/coahos-android' && ((github.event_name == 'workflow_dispatch' && inputs.sign) || (github.event_name == 'push' && github.event.head_commit.message == 'Release coahOS v0.5.2 (owner-approved)'))
     needs: [test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -187,7 +187,7 @@ jobs:
           COAHOS_STORE_PASSWORD: ${{ secrets.COAHOS_STORE_PASSWORD }}
           COAHOS_KEY_PASSWORD: ${{ secrets.COAHOS_KEY_PASSWORD }}
           EXPECTED_SIGNER: ${{ vars.COAHOS_SIGNER_SHA256 }}
-          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.1' || inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.2' || inputs.tag }}
         run: |
           set -euo pipefail
           umask 077
@@ -232,7 +232,7 @@ jobs:
       - name: Create a draft GitHub Release for device acceptance
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.1' || inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.2' || inputs.tag }}
         run: |
           set -euo pipefail
           version="$(cat signed/version.txt)"
@@ -248,10 +248,10 @@ jobs:
             signed/*.apk signed/SHA256SUMS signed/signature.txt signed/apk-badging.txt signed/release-manifest.json
 
       - name: Publish explicitly approved signed release
-        if: inputs.publish || (github.event_name == 'push' && github.event.head_commit.message == 'Release coahOS v0.5.1 (owner-approved)')
+        if: inputs.publish || (github.event_name == 'push' && github.event.head_commit.message == 'Release coahOS v0.5.2 (owner-approved)')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.1' || inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.2' || inputs.tag }}
         shell: bash
         run: |
           set -euo pipefail

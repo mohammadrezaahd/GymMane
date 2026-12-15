@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gymmane/models/exercise.dart';
 import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/services/local_store.dart';
+import 'package:gymmane/services/cloud/cloud_training.dart';
 import 'package:gymmane/services/routine_log.dart';
 import 'package:gymmane/state/fit_state.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -42,6 +43,54 @@ void main() {
   });
 
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('section groups use immutable snapshot identity even with repeated or unnamed sections', () {
+    final routine = Routine('r', 'Power', ['a', 'b', 'c', 'd'],
+      sections: {'a': 'Warmup', 'c': 'Warmup', 'd': 'Strength'},
+      plan: {for (final id in ['a', 'b', 'c', 'd'])
+        id: [const PlannedSet(reps: 8, weightKg: 20)]});
+    final targets = expand(routine);
+    final sections = routineLogSections(targets.reversed);
+    expect(sections.map((s) => s.title), ['Warmup', null, 'Strength']);
+    expect(sections.map((s) => s.startSequence), [0, 1, 3]);
+    expect(sections.first.targets.map((target) => target.sequence), [0, 2]);
+    final entry = buildRoutineLog(routineId: routine.id, templateName: routine.name,
+      day: DateTime(2021, 6, 7), targets: targets, actuals: prefillRoutineLog(targets),
+      skipped: {}, sectionMetrics: {
+        0: RoutineSectionMetrics(avgBpm: 120, maxBpm: 155, caloriesKcal: 42.5),
+        1: RoutineSectionMetrics(caloriesKcal: 0),
+        3: RoutineSectionMetrics(),
+      });
+    expect(entry.sectionMetrics.keys, [0, 1]);
+    final restored = LoggedSession.fromJson(jsonDecode(jsonEncode(entry.toJson())) as Map<String, dynamic>);
+    expect(restored.sectionMetrics[0]!.avgBpm, 120);
+    expect(restored.sectionMetrics[0]!.maxBpm, 155);
+    expect(restored.sectionMetrics[0]!.caloriesKcal, 42.5);
+    expect(restored.sectionMetrics[1]!.avgBpm, isNull);
+    expect(restored.sectionMetrics[1]!.caloriesKcal, 0);
+    expect(restored.hrAvg, isNull);
+    expect(restored.hrMax, isNull);
+    final synced = trainingProjection({'sessions': [restored.toJson()]});
+    expect((synced['sessions'] as List).single['sectionMetrics'], restored.toJson()['sectionMetrics']);
+    final legacy = restored.toJson()..remove('sectionMetrics');
+    expect(LoggedSession.fromJson(legacy).sectionMetrics, isEmpty);
+    expect(() => buildRoutineLog(routineId: routine.id, templateName: routine.name,
+      day: DateTime(2021, 6, 7), targets: targets, actuals: prefillRoutineLog(targets),
+      skipped: {}, sectionMetrics: {2: RoutineSectionMetrics(avgBpm: 120)}), throwsArgumentError);
+  });
+
+  test('optional section metrics reject invalid input without inventing zeroes', () {
+    expect(RoutineSectionMetrics.fromInputs('', '', '').isEmpty, isTrue);
+    final partial = RoutineSectionMetrics.fromInputs('', '160', '40,5');
+    expect(partial.avgBpm, isNull);
+    expect(partial.maxBpm, 160);
+    expect(partial.caloriesKcal, 40.5);
+    expect(() => RoutineSectionMetrics.fromInputs('160', '140', ''), throwsArgumentError);
+    expect(() => RoutineSectionMetrics.fromInputs('0', '', ''), throwsArgumentError);
+    expect(() => RoutineSectionMetrics.fromInputs('101.5', '', ''), throwsFormatException);
+    expect(() => RoutineSectionMetrics.fromInputs('', '', '-1'), throwsArgumentError);
+    expect(() => RoutineSectionMetrics.fromInputs('', '', 'NaN'), throwsArgumentError);
+  });
 
   test('ordered section, repeated occurrences, single and multi-exercise groups are independent', () {
     final routine = Routine('r', 'Power', ['rope', 'squat', 'squat#2', 'squat#3', 'raise', 'row'],
@@ -154,20 +203,25 @@ void main() {
       setCount: (slot) => fit.routineSets(routine, slot));
     final day = DateTime(2021, 6, 7);
     final entry = buildRoutineLog(routineId: id, templateName: routine.name, day: day,
-      targets: targets, actuals: {0: actualFromRoutineTarget(targets.first)!}, skipped: {});
+      targets: targets, actuals: {0: actualFromRoutineTarget(targets.first)!}, skipped: {},
+      sectionMetrics: {0: RoutineSectionMetrics(avgBpm: 115, maxBpm: 145, caloriesKcal: 32)});
     expect(fit.saveStructuredWorkout(entry), isTrue);
     await pumpEventQueue();
     fit.loadFromStore();
     final loaded = fit.sessions.single;
     expect(loaded.day, day);
+    expect(loaded.sectionMetrics[0]!.caloriesKcal, 32);
+    expect(loaded.sectionMetrics[0]!.avgBpm, 115);
     expect(loaded.exercises.single.sets.single.logTarget!.plan.weightKg, 40);
     final target = loaded.exercises.single.sets.single.logTarget!;
     final updated = buildRoutineLog(routineId: id, templateName: routine.name, day: day,
       targets: [target], actuals: {0: routineLogActual(target, reps: 3, weightKg: 45)!},
-      skipped: {}, previousAnchor: loaded.date);
+      skipped: {}, previousAnchor: loaded.date,
+      sectionMetrics: loaded.sectionMetrics);
     expect(fit.saveStructuredWorkout(updated, replacing: loaded), isTrue);
     expect(fit.sessions, hasLength(1));
     expect(fit.sessions.single.exercises.single.sets.single.reps, 3);
+    expect(fit.sessions.single.sectionMetrics[0]!.maxBpm, 145);
     // Editing the most recent log updates the routine but not the saved snapshot.
     expect(fit.routines.single.plan[exercise.id]!.single.weightKg, 45);
     expect(fit.routines.single.plan[exercise.id]!.single.reps, 3);
