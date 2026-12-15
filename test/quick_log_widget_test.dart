@@ -41,30 +41,39 @@ void main() {
       )))));
     await tester.tap(find.text('Open log'));
     await tester.pumpAndSettle();
-    final value = find.text('8 reps · 20 kg');
-    // Text fields also contain Scrollables. Select the outer viewport by
-    // its SliverList rather than matching every descendant of the log.
-    final setList = find.descendant(of: find.byType(CustomScrollView),
-      matching: find.byType(SliverList));
-    expect(setList, findsOneWidget);
-    final logViewport = find.ancestor(of: setList, matching: find.byType(Scrollable));
-    expect(logViewport, findsOneWidget);
-    await tester.scrollUntilVisible(value, 220, scrollable: logViewport);
-    expect(value, findsOneWidget);
-    expect(find.text('Use target'), findsNothing);
-    expect(find.text('ACTUAL'), findsNothing);
-    await tester.tap(value);
+    final log = find.byKey(const ValueKey('routine-log-scroll'));
+    expect(log, findsOneWidget);
+    // The first descendant Scrollable is the scroll view's own viewport.
+    // The sliver and its lazy children can be offstage before scrolling.
+    // Identify the root rather than querying an offstage SliverList.
+    final viewport = find.descendant(of: log, matching: find.byType(Scrollable)).first;
+    final row = find.byKey(const ValueKey('routine-log-set-0'));
+    await tester.scrollUntilVisible(row, 180, scrollable: viewport);
+    await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-    final fields = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
-    expect(tester.widget<TextField>(fields.at(0)).controller!.text, '8');
-    await tester.enterText(fields.at(1), '25');
-    await tester.tap(find.descendant(of: find.byType(AlertDialog),
-      matching: find.widgetWithText(FilledButton, t.coahosCopy(CoahosCopy.apply))));
+    expect(find.descendant(of: row, matching: find.text('8 reps · 20 kg')), findsOneWidget);
+    expect(find.text(t.coahosCopy(CoahosCopy.useTarget)), findsNothing);
+    expect(find.text(t.coahosCopy(CoahosCopy.actual)), findsNothing);
+    await tester.tap(row);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, t.coahosCopy(CoahosCopy.saveWorkoutLog)));
+    final reps = find.byKey(const ValueKey('routine-log-reps'));
+    final weight = find.byKey(const ValueKey('routine-log-weight'));
+    expect(tester.widget<TextField>(reps).controller!.text, '8');
+    expect(double.parse(tester.widget<TextField>(weight).controller!.text), 20);
+    await tester.ensureVisible(weight);
+    await tester.enterText(weight, '25');
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(AlertDialog),
-      matching: find.widgetWithText(FilledButton, t.coahosCopy(CoahosCopy.saveLog))));
+    // Icon buttons have a private FilledButton subclass; use their own keys.
+    final apply = find.byKey(const ValueKey('routine-log-apply'));
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.scrollUntilVisible(row, 180, scrollable: viewport);
+    expect(find.descendant(of: row, matching: find.text('8 reps · 25 kg')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('routine-log-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('routine-log-confirm')));
     await tester.pumpAndSettle();
     expect(fit.sessions.single.day, DateTime(2021, 6, 7));
     expect(fit.sessions.single.exercises.single.sets.map((set) => set.weight), [25, 30]);

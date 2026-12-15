@@ -95,7 +95,8 @@ Future<bool> _confirm(BuildContext context, String title, String detail, String 
         title: Text(title), content: Text(detail),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(t.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(action)),
+          FilledButton(key: const ValueKey('routine-log-confirm'),
+            onPressed: () => Navigator.pop(dialog, true), child: Text(action)),
         ],
       ),
     ) ?? false;
@@ -458,6 +459,7 @@ class _LogEditorState extends State<_LogEditor> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: _Panel(child: ListTile(
+        key: ValueKey('routine-log-set-${target.sequence}'),
         dense: true,
         contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 4, 4, 4),
         leading: Icon(actual != null ? Icons.check_circle_outline :
@@ -518,6 +520,7 @@ class _LogEditorState extends State<_LogEditor> {
           constraints: const BoxConstraints(maxWidth: 1060),
           child: Column(children: [
             Expanded(child: CustomScrollView(
+              key: const ValueKey('routine-log-scroll'),
               slivers: [
                 SliverToBoxAdapter(child: Padding(
                   padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
@@ -601,7 +604,8 @@ class _LogEditorState extends State<_LogEditor> {
                 Text('${_actuals.length} $_readyLabel · ${_skipped.length} ${_filterLabel('Skipped')} · $_pending ${_filterLabel('Unlogged')}',
                   style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                 const SizedBox(height: 8),
-                FilledButton.icon(onPressed: _saving ? null : _save, icon: const Icon(Icons.save_outlined),
+                FilledButton.icon(key: const ValueKey('routine-log-save'),
+                  onPressed: _saving ? null : _save, icon: const Icon(Icons.save_outlined),
                   label: Text(_saving ? t.coahosCopy(CoahosCopy.saving) : t.coahosCopy(CoahosCopy.saveWorkoutLog))),
               ]),
             ),
@@ -648,8 +652,8 @@ class _ActualDialogState extends State<_ActualDialog> {
     super.dispose();
   }
 
-  Widget _field(String label, TextEditingController controller, {String? hint, bool decimal = false}) =>
-    TextField(controller: controller, keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+  Widget _field(String label, TextEditingController controller, {String? hint, bool decimal = false, Key? key}) =>
+    TextField(key: key, controller: controller, keyboardType: TextInputType.numberWithOptions(decimal: decimal),
       decoration: InputDecoration(labelText: label, hintText: hint, border: const OutlineInputBorder()));
 
   void _submit() {
@@ -695,9 +699,11 @@ class _ActualDialogState extends State<_ActualDialog> {
               Expanded(child: _field(t.coahosCopy(CoahosCopy.rightReps), _right)),
             ])
           else
-            _field(t.coahosCopy(CoahosCopy.repsLabel), _reps, hint: target.plan.repsLabel),
+            _field(t.coahosCopy(CoahosCopy.repsLabel), _reps, hint: target.plan.repsLabel,
+              key: const ValueKey('routine-log-reps')),
           const SizedBox(height: 12),
-          _field(target.plan.executionMode == ExecutionMode.pair ? t.coahosCopy(CoahosCopy.kgPerImplement) : t.coahosCopy(CoahosCopy.loadKg), _weight, decimal: true),
+          _field(target.plan.executionMode == ExecutionMode.pair ? t.coahosCopy(CoahosCopy.kgPerImplement) : t.coahosCopy(CoahosCopy.loadKg), _weight, decimal: true,
+            key: const ValueKey('routine-log-weight')),
           Align(alignment: Alignment.centerLeft, child: TextButton(
             onPressed: () => _weight.text = '0', child: Text(t.coahosCopy(CoahosCopy.noAddedLoad0Kg)))),
           if (target.cardio) ...[
@@ -712,7 +718,8 @@ class _ActualDialogState extends State<_ActualDialog> {
       ))),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(t.cancel)),
-        FilledButton.icon(onPressed: _submit, icon: const Icon(Icons.check, size: 18), label: Text(t.coahosCopy(CoahosCopy.apply))),
+        FilledButton.icon(key: const ValueKey('routine-log-apply'),
+          onPressed: _submit, icon: const Icon(Icons.check, size: 18), label: Text(t.coahosCopy(CoahosCopy.apply))),
       ],
     );
   }

@@ -63,6 +63,8 @@ jobs:
 
   build:
     name: Build unsigned universal APK and AAB
+    # Do not spend Android runner time when analysis or tests already failed.
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
