@@ -134,9 +134,9 @@ jobs:
 
   signed-draft:
     name: Owner-signed APK (protected environment)
-    # Explicit, one-time owner-approved v0.5.2 release promotion. All normal
+    # Explicit, one-time owner-approved v0.5.2 signed draft. All normal
     # pushes remain unsigned; the protected signing environment still applies.
-    if: github.ref == 'refs/heads/release/coahos-android' && ((github.event_name == 'workflow_dispatch' && inputs.sign) || (github.event_name == 'push' && github.event.head_commit.message == 'Release coahOS v0.5.2 (owner-approved)'))
+    if: github.ref == 'refs/heads/release/coahos-android' && ((github.event_name == 'workflow_dispatch' && inputs.sign) || (github.event_name == 'push' && github.event.head_commit.message == 'Stage coahOS v0.5.2 signed draft (owner-approved)'))
     needs: [test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -247,8 +247,7 @@ jobs:
             --notes "Signed installation candidate. Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA . Based on GymMane by InlitX (GPL-3.0). Publish only after device acceptance and upgrade/backup verification. Google Play enrollment is a separate step." \
             signed/*.apk signed/SHA256SUMS signed/signature.txt signed/apk-badging.txt signed/release-manifest.json
 
-      - name: Publish explicitly approved signed release
-        if: inputs.publish || (github.event_name == 'push' && github.event.head_commit.message == 'Release coahOS v0.5.2 (owner-approved)')
+      - name: Verify uploaded signed draft assets
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.2' || inputs.tag }}
@@ -260,7 +259,7 @@ jobs:
           code="${version##*+}"
           filename="coahOS-$name-$code.apk"
           test "$RELEASE_TAG" = "coahos-v$name"
-          # Validate the staged assets before making the release public.
+          # Validate the staged assets even when the owner requests a draft only.
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,targetCommitish,assets |
             jq -e --arg tag "$RELEASE_TAG" --arg commit "$GITHUB_SHA" --arg apk "$filename" '
               .isDraft == true and .tagName == $tag and .targetCommitish == $commit
@@ -274,6 +273,14 @@ jobs:
           for asset in "$filename" SHA256SUMS signature.txt apk-badging.txt release-manifest.json; do
             cmp "signed/$asset" "$verify/$asset"
           done
+      - name: Publish explicitly approved signed release
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest \
             --notes "Owner-approved release. Automated tests, package identity, pinned APK signature and uploaded asset checks passed. Source: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA . Based on GymMane by InlitX (GPL-3.0). Physical device acceptance is not established by this workflow. Google Play enrollment is separate."
           gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,url,tagName |
