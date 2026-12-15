@@ -42,8 +42,14 @@ void main() {
     await tester.tap(find.text('Open log'));
     await tester.pumpAndSettle();
     final value = find.text('8 reps · 20 kg');
-    await tester.scrollUntilVisible(value, 220,
-      scrollable: find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)));
+    // Text fields also contain Scrollables. Select the outer viewport by
+    // its SliverList rather than matching every descendant of the log.
+    final setList = find.descendant(of: find.byType(CustomScrollView),
+      matching: find.byType(SliverList));
+    expect(setList, findsOneWidget);
+    final logViewport = find.ancestor(of: setList, matching: find.byType(Scrollable));
+    expect(logViewport, findsOneWidget);
+    await tester.scrollUntilVisible(value, 220, scrollable: logViewport);
     expect(value, findsOneWidget);
     expect(find.text('Use target'), findsNothing);
     expect(find.text('ACTUAL'), findsNothing);
