@@ -74,7 +74,8 @@ void main() {
     fit.startRoutine(routine);
     await tester.binding.setSurfaceSize(const Size(360, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(MaterialApp(theme: AppTheme.dark, home: const ActiveRoutineScreen()));
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.dark,
+      home: ActiveRoutineScreen(run: fit.activeRoutineRun!)));
     await tester.pump(const Duration(milliseconds: 100));
     final pause = find.byKey(const ValueKey('workout-pause-resume'));
     expect(pause, findsOneWidget);
