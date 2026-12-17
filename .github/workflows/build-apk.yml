@@ -134,9 +134,9 @@ jobs:
 
   signed-draft:
     name: Owner-signed APK (protected environment)
-    # Explicit, one-time owner-approved v0.5.2 signed draft. All normal
+    # Explicit, one-time requested v0.5.3 signed draft. All normal
     # pushes remain unsigned; the protected signing environment still applies.
-    if: github.ref == 'refs/heads/release/coahos-android' && ((github.event_name == 'workflow_dispatch' && inputs.sign) || (github.event_name == 'push' && github.event.head_commit.message == 'Stage coahOS v0.5.2 signed draft (owner-approved)'))
+    if: github.ref == 'refs/heads/release/coahos-android' && ((github.event_name == 'workflow_dispatch' && inputs.sign) || (github.event_name == 'push' && github.event.head_commit.message == 'Stage coahOS v0.5.3 signed draft (approval requested)'))
     needs: [test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -187,7 +187,7 @@ jobs:
           COAHOS_STORE_PASSWORD: ${{ secrets.COAHOS_STORE_PASSWORD }}
           COAHOS_KEY_PASSWORD: ${{ secrets.COAHOS_KEY_PASSWORD }}
           EXPECTED_SIGNER: ${{ vars.COAHOS_SIGNER_SHA256 }}
-          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.2' || inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.3' || inputs.tag }}
         run: |
           set -euo pipefail
           umask 077
@@ -232,7 +232,7 @@ jobs:
       - name: Create a draft GitHub Release for device acceptance
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.2' || inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.3' || inputs.tag }}
         run: |
           set -euo pipefail
           version="$(cat signed/version.txt)"
@@ -250,7 +250,7 @@ jobs:
       - name: Verify uploaded signed draft assets
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.2' || inputs.tag }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && 'coahos-v0.5.3' || inputs.tag }}
         shell: bash
         run: |
           set -euo pipefail
