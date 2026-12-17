@@ -36,6 +36,12 @@ Back squat <eq bar, plate 80kg> * 6
     expect(plan.blocks.last.moves.last.set.executionMode, ExecutionMode.each);
   });
 
+  test('timed each notation preserves time per side', () {
+    final plan = parseRoutineNotation('Name: Speed\nCopenhagen plank <each> 20 sec');
+    expect(plan.blocks.single.moves.single.set.sec, 20);
+    expect(plan.blocks.single.moves.single.set.executionMode, ExecutionMode.each);
+  });
+
   test('invalid input is rejected with a line number instead of partially imported', () {
     expect(() => parseRoutineNotation('Name: Test\nSquat <eq bar 40kg><eq bar 80kg> * 5'),
         throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('Line 2'))));

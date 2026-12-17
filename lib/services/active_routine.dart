@@ -34,7 +34,14 @@ class ActiveRoutineRun {
   bool get canPrevious => !isPaused && index > 0 &&
       (phase == RoutineRunPhase.ready || phase == RoutineRunPhase.finished);
   int index = 0;
-  int? activeStartMs, pendingEndMs, finishedMs;
+  int? activeStartMs, pendingEndMs, finishedMs, switchStartMs;
+  static const switchDurationMs = 5000;
+  bool get isSwitchingSides => switchStartMs != null;
+  bool _isSidePair(RoutineLogTarget left, RoutineLogTarget right) =>
+    left.timedSide == 'left' && right.timedSide == 'right' &&
+    left.slot == right.slot && left.setNumber == right.setNumber &&
+    left.groupId == right.groupId && left.round == right.round;
+
   String reps = '', right = '', weight = '', distance = '', note = '';
   bool countReps = false;
 
@@ -49,7 +56,7 @@ class ActiveRoutineRun {
   int get completed => actuals.length;
 
   int _checked(int at) {
-    var latest = pendingEndMs ?? activeStartMs ?? lastEndMs;
+    var latest = pendingEndMs ?? activeStartMs ?? switchStartMs ?? lastEndMs;
     if (pauses.isNotEmpty && pauses.last.endMs > latest) latest = pauses.last.endMs;
     if (pausedAtMs != null && pausedAtMs! > latest) latest = pausedAtMs!;
     if (at < latest || at < startMs) {
@@ -90,6 +97,7 @@ class ActiveRoutineRun {
   void previous() {
     if (!canPrevious) throw StateError('No previous set available');
     finishedMs = null;
+    switchStartMs = null;
     index--;
     final actual = actuals.remove(index);
     skipped.remove(index);
@@ -117,7 +125,7 @@ class ActiveRoutineRun {
       (to - from - routinePausedBetween(pauses, from, to)).clamp(0, 86400000);
 
   void start(int at) {
-    if (isPaused || phase != RoutineRunPhase.ready || current == null) throw StateError('Not ready to start');
+    if (isPaused || isSwitchingSides || phase != RoutineRunPhase.ready || current == null) throw StateError('Not ready to start');
     activeStartMs = _checked(at);
   }
 
@@ -126,6 +134,18 @@ class ActiveRoutineRun {
   void end(int at) {
     if (isPaused || phase != RoutineRunPhase.working) throw StateError('No movement is running');
     pendingEndMs = _checked(at);
+  }
+
+  /// Changing position is rest, not movement. A delayed tick starts the
+  /// second side at the observed time; it never invents elapsed work.
+  bool startNextSideIfDue(int at) {
+    final from = switchStartMs;
+    if (from == null || isPaused || phase != RoutineRunPhase.ready ||
+        _elapsed(from, at) < switchDurationMs) return false;
+    _checked(at);
+    switchStartMs = null;
+    start(at);
+    return true;
   }
 
   /// Automatically stop a prescribed timed movement once its active duration
@@ -164,20 +184,31 @@ class ActiveRoutineRun {
     );
   }
 
-  bool confirmActual() {
+  bool confirmActual({int? at}) {
     if (isPaused || phase != RoutineRunPhase.review) return false;
     final actual = proposedActual;
     if (actual == null) return false;
     final end = pendingEndMs!;
-    actuals[current!.sequence] = actual;
+    final completedTarget = current!;
+    final nextTarget = index + 1 < targets.length ? targets[index + 1] : null;
+    final switchSides = nextTarget != null && _isSidePair(completedTarget, nextTarget);
+    final checkedAt = switchSides && at != null ? _checked(at) : null;
+    actuals[completedTarget.sequence] = actual;
     intervals.add(RoutineMovementTiming(current!.sequence, activeStartMs!, end,
       pausedMs: routinePausedBetween(pauses, activeStartMs!, end)));
-    _advance(pauses.isNotEmpty && pauses.last.endMs > end ? pauses.last.endMs : end);
+    final advanceAt = pauses.isNotEmpty && pauses.last.endMs > end ? pauses.last.endMs : end;
+    _advance(advanceAt);
+    if (switchSides) {
+      switchStartMs = checkedAt != null && checkedAt > advanceAt ? checkedAt : advanceAt;
+      // Preserve the explicitly entered load for the second side.
+      weight = actual.weight.toString();
+    }
     return true;
   }
 
   void _advance(int at) {
     index++;
+    switchStartMs = null;
     activeStartMs = null;
     pendingEndMs = null;
     if (index == targets.length) {
@@ -197,6 +228,7 @@ class ActiveRoutineRun {
   void finish(int at) {
     if (isPaused || phase != RoutineRunPhase.ready || actuals.isEmpty) throw StateError('Confirm a movement and end any active set first');
     finishedMs = _checked(at);
+    switchStartMs = null;
   }
 
   int elapsedMs(int at) => _elapsed(startMs, finishedMs ?? pausedAtMs ?? at);
@@ -204,7 +236,7 @@ class ActiveRoutineRun {
   int phaseElapsedMs(int at) {
     final from = phase == RoutineRunPhase.working ? activeStartMs!
       : phase == RoutineRunPhase.review ? pendingEndMs!
-      : lastEndMs;
+      : switchStartMs ?? lastEndMs;
     return _elapsed(from, finishedMs ?? pausedAtMs ?? at);
   }
 
@@ -229,6 +261,7 @@ class ActiveRoutineRun {
     if (pauses.isNotEmpty) 'pauses': pauses.map((p) => p.toJson()).toList(),
     if (pausedAtMs != null) 'pausedAt': pausedAtMs,
     if (activeStartMs != null) 'active': activeStartMs,
+    if (switchStartMs != null) 'switchStart': switchStartMs,
     if (pendingEndMs != null) 'pending': pendingEndMs,
     if (finishedMs != null) 'finished': finishedMs,
     'reps': reps, 'right': right, 'weight': weight, 'distance': distance, 'note': note,
@@ -245,6 +278,7 @@ class ActiveRoutineRun {
     );
     run.index = (j['index'] as num).toInt();
     run.activeStartMs = (j['active'] as num?)?.toInt();
+    run.switchStartMs = (j['switchStart'] as num?)?.toInt();
     run.pendingEndMs = (j['pending'] as num?)?.toInt();
     run.finishedMs = (j['finished'] as num?)?.toInt();
     run.pausedAtMs = (j['pausedAt'] as num?)?.toInt();
@@ -278,6 +312,15 @@ class ActiveRoutineRun {
         run.intervals.length != run.actuals.length ||
         run.intervals.any((i) => !run.actuals.containsKey(i.sequence))) {
       throw ArgumentError('Invalid live workout draft');
+    }
+    final switchStart = run.switchStartMs;
+    if (switchStart != null && (run.phase != RoutineRunPhase.ready ||
+        run.index <= 0 || run.current == null ||
+        !run._isSidePair(run.targets[run.index - 1], run.current!) ||
+        !run.actuals.containsKey(run.index - 1) || switchStart < run.lastEndMs ||
+        switchStart - run.startMs > 86400000 ||
+        (run.pausedAtMs != null && run.pausedAtMs! < switchStart))) {
+      throw ArgumentError('Invalid side-switch draft');
     }
     var pauseEnd = run.startMs;
     for (final p in run.pauses) {

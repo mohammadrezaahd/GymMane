@@ -369,6 +369,7 @@ class RoutineLogTarget {
     this.round,
     this.rounds,
     this.timed = false,
+    this.timedSide,
     this.cardio = false,
     this.exerciseNote = '',
   });
@@ -379,6 +380,7 @@ class RoutineLogTarget {
   final int? round, rounds;
   final PlannedSet plan;
   final bool timed, cardio;
+  final String? timedSide;
   final String exerciseNote;
 
   Map<String, dynamic> toJson() => {
@@ -390,6 +392,7 @@ class RoutineLogTarget {
     if (round != null) 'round': round,
     if (rounds != null) 'rounds': rounds,
     if (timed) 'timed': true,
+    if (timedSide != null) 'side': timedSide,
     if (cardio) 'cardio': true,
     if (exerciseNote.isNotEmpty) 'note': exerciseNote,
   };
@@ -408,6 +411,7 @@ class RoutineLogTarget {
     round: (j['round'] as num?)?.toInt(),
     rounds: (j['rounds'] as num?)?.toInt(),
     timed: j['timed'] == true,
+    timedSide: j['side'] == 'left' || j['side'] == 'right' ? j['side'] as String : null,
     cardio: j['cardio'] == true,
     exerciseNote: j['note'] as String? ?? '',
   );

@@ -19,6 +19,10 @@ String _duration(int ms) {
   return seconds >= 3600 ? '${seconds ~/ 3600}:$mm:$ss' : '$mm:$ss';
 }
 
+String _targetName(RoutineLogTarget target) => target.timedSide == null
+  ? target.exerciseName
+  : '${target.exerciseName} · ${t.coahosCopy(target.timedSide == 'left' ? CoahosCopy.leftSideLabel : CoahosCopy.rightSideLabel)}';
+
 String _number(num value) => value == value.round() ? value.round().toString() : value.toString();
 
 class ActiveRoutineScreen extends StatefulWidget {
@@ -50,7 +54,10 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
       final r = run;
       if (!mounted || _saving || r == null) return;
       try {
-        if (r.endTimedIfDue(at)) {
+        if (r.startNextSideIfDue(at)) {
+          fit.persistNow();
+          setState(() => _error = null);
+        } else if (r.endTimedIfDue(at)) {
           FocusScope.of(context).unfocus();
           _confirmActual();
         }
@@ -126,7 +133,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
 
   Future<void> _mainAction() async {
     final r = run;
-    if (r == null || _saving) return;
+    if (r == null || _saving || r.isSwitchingSides) return;
     if (r.isPaused) {
       _transition(() => r.resume(DateTime.now().millisecondsSinceEpoch));
       return;
@@ -167,7 +174,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
 
   void _confirmActual() {
     final r = run!;
-    if (!r.confirmActual()) {
+    if (!r.confirmActual(at: DateTime.now().millisecondsSinceEpoch)) {
       setState(() => _error = t.coahosCopy(CoahosCopy.checkSetValues));
       fit.persistNow();
       return;
@@ -234,7 +241,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
             if (p.equipment?.isNotEmpty == true) p.equipment!,
           ].join(' · ');
           return ListTile(leading: _light('${i + 1}', state),
-            title: Text(target.exerciseName), subtitle: Text(description),
+            title: Text(_targetName(target)), subtitle: Text(description),
             selected: state == RunLight.current);
         })),
       ]),
@@ -258,14 +265,16 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
       final working = r.phase == RoutineRunPhase.working;
       final complete = r.phase == RoutineRunPhase.finished;
       final seconds = r.current?.timed == true ? (r.current?.plan.sec ?? 0) : 0;
-      final countdown = working && seconds > 0;
+      final switching = r.isSwitchingSides;
+      final countdown = switching || working && seconds > 0;
+      final countdownMs = switching ? ActiveRoutineRun.switchDurationMs : seconds * 1000;
       final elapsed = r.phaseElapsedMs(at);
       final displayed = countdown
-        ? ((seconds * 1000 - elapsed).clamp(0, seconds * 1000) + 999) ~/ 1000 * 1000
+        ? ((countdownMs - elapsed).clamp(0, countdownMs) + 999) ~/ 1000 * 1000
         : complete ? r.elapsedMs(at) : elapsed;
       final rest = r.intervals.isNotEmpty || r.phase == RoutineRunPhase.review;
-      final label = r.isPaused ? t.coahosCopy(CoahosCopy.workoutPaused) : complete ? t.coahosCopy(CoahosCopy.workoutComplete) : working ? t.inProgress : rest ? t.rest : t.coahosCopy(CoahosCopy.ready);
-      final color = r.isPaused ? gc.warn : complete || working ? gc.sage : rest ? gc.accent : gc.textSecondary;
+      final label = r.isPaused ? t.coahosCopy(CoahosCopy.workoutPaused) : switching ? t.coahosCopy(CoahosCopy.switchSides) : complete ? t.coahosCopy(CoahosCopy.workoutComplete) : working ? t.inProgress : rest ? t.rest : t.coahosCopy(CoahosCopy.ready);
+      final color = r.isPaused ? gc.warn : switching ? gc.accent : complete || working ? gc.sage : rest ? gc.accent : gc.textSecondary;
       return _panel(Column(children: [
         Row(children: [
           const SizedBox(width: 48),
@@ -288,7 +297,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
           style: TextStyle(color: gc.text, fontSize: 58, height: 1.1, letterSpacing: -2,
             fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
         const SizedBox(height: 6),
-        Text(complete ? t.coahosCopy(CoahosCopy.totalWorkoutTime) : working ? t.coahosCopy(countdown ? CoahosCopy.timeRemaining : CoahosCopy.movementTime) : rest ? t.coahosCopy(CoahosCopy.sinceTheLastMovementEnded) : t.coahosCopy(CoahosCopy.workoutStartedGetReady),
+        Text(switching ? t.coahosCopy(CoahosCopy.switchSidesHint) : complete ? t.coahosCopy(CoahosCopy.totalWorkoutTime) : working ? t.coahosCopy(countdown ? CoahosCopy.timeRemaining : CoahosCopy.movementTime) : rest ? t.coahosCopy(CoahosCopy.sinceTheLastMovementEnded) : t.coahosCopy(CoahosCopy.workoutStartedGetReady),
           style: TextStyle(color: gc.textSecondary, fontSize: 12)),
       ]), fill: working ? gc.sageSoft : gc.bgRaised, border: working ? gc.sage.withValues(alpha: .55) : gc.border);
     },
@@ -349,7 +358,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
               : item.sequence == target.sequence ? Icons.play_circle_outline : Icons.radio_button_unchecked,
               size: 17, color: r.actuals.containsKey(item.sequence) ? gc.sage : item.sequence == target.sequence ? gc.accent : gc.textSecondary),
             const SizedBox(width: 8),
-            Expanded(child: Text(item.exerciseName, style: TextStyle(fontSize: 13, fontWeight: item.sequence == target.sequence ? FontWeight.w700 : FontWeight.normal))),
+            Expanded(child: Text(_targetName(item), style: TextStyle(fontSize: 13, fontWeight: item.sequence == target.sequence ? FontWeight.w700 : FontWeight.normal))),
           ])),
       ],
     ]));
@@ -498,7 +507,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
     final working = r.phase == RoutineRunPhase.working;
     final review = r.phase == RoutineRunPhase.review;
     final next = r.index + 1 < r.targets.length ? r.targets[r.index + 1] : null;
-    final cta = r.isPaused ? t.coahosCopy(CoahosCopy.workoutPaused) : done ? t.coahosCopy(CoahosCopy.saveWorkout) : working ? t.coahosCopy(CoahosCopy.endMovement) : review ? t.coahosCopy(CoahosCopy.confirmSetValues) : t.coahosCopy(CoahosCopy.startMovement);
+    final cta = r.isPaused ? t.coahosCopy(CoahosCopy.workoutPaused) : r.isSwitchingSides ? t.coahosCopy(CoahosCopy.switchSides) : done ? t.coahosCopy(CoahosCopy.saveWorkout) : working ? t.coahosCopy(CoahosCopy.endMovement) : review ? t.coahosCopy(CoahosCopy.confirmSetValues) : t.coahosCopy(CoahosCopy.startMovement);
     return PopScope(canPop: false, onPopInvokedWithResult: (popped, _) {
       if (!popped && !_saving) _discard();
     }, child: Scaffold(
@@ -537,7 +546,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
               if (!done && target != null) ...[
                 Text(target.section ?? t.coahosCopy(CoahosCopy.outsideSection), style: TextStyle(color: gc.accent, fontWeight: FontWeight.w700, fontSize: 13)),
                 const SizedBox(height: 5),
-                Text(target.exerciseName, style: TextStyle(color: gc.text, fontSize: 30, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -.7)),
+                Text(_targetName(target), style: TextStyle(color: gc.text, fontSize: 30, height: 1.1, fontWeight: FontWeight.w800, letterSpacing: -.7)),
                 const SizedBox(height: 16),
               ],
               _clock(r),
@@ -555,7 +564,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(t.coahosCopy(CoahosCopy.upNext), style: TextStyle(color: gc.textSecondary, fontSize: 10, letterSpacing: 1, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 4),
-                      Text(next.exerciseName, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text(_targetName(next), style: const TextStyle(fontWeight: FontWeight.w700)),
                     ])),
                     if (next.round != null) Text('Round ${next.round}', style: TextStyle(color: gc.textSecondary, fontSize: 12)),
                   ])),
@@ -589,7 +598,7 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
                 const SizedBox(height: 8),
               ],
               SizedBox(height: 58, child: FilledButton.icon(
-                onPressed: _saving || r.isPaused || done && r.completed == 0 ? null : _mainAction,
+                onPressed: _saving || r.isPaused || r.isSwitchingSides || done && r.completed == 0 ? null : _mainAction,
                 icon: Icon(r.isPaused ? Icons.pause_rounded : done ? Icons.save_outlined : working ? Icons.stop_rounded : review ? Icons.check : Icons.play_arrow_rounded, size: 26),
                 label: Text(_saving ? t.coahosCopy(CoahosCopy.saving) : cta, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                 style: FilledButton.styleFrom(backgroundColor: working ? gc.sage : gc.ember, foregroundColor: working ? gc.bg : gc.onEmber),

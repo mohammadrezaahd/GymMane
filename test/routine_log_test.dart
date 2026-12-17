@@ -123,6 +123,31 @@ void main() {
     expect(rows.map((r) => r.sequence).toSet().length, rows.length);
   });
 
+  test('timed each-side expands both sides inside every repeat round and preserves snapshots', () {
+    final routine = Routine('r', 'Speed', ['rope', 'hold', 'row'],
+      exerciseGroups: [RoutineExerciseGroup('g', 'Warm-up', ['hold', 'row'], rounds: 2)],
+      plan: {
+        'rope': [const PlannedSet(sec: 180, weightKg: 0)],
+        'hold': [const PlannedSet(sec: 20, weightKg: 0, executionMode: ExecutionMode.each)],
+        'row': [const PlannedSet(reps: 8, weightKg: 20)],
+      });
+    final rows = expand(routine);
+    expect(rows.map((r) => r.slot), ['rope', 'hold', 'hold', 'row', 'hold', 'hold', 'row']);
+    expect(rows.map((r) => r.timedSide), [null, 'left', 'right', null, 'left', 'right', null]);
+    expect(rows.map((r) => r.round), [null, 1, 1, 1, 2, 2, 2]);
+    final actuals = prefillRoutineLog(rows);
+    expect(actuals[1]!.sec, 20);
+    expect(actuals[2]!.sec, 20);
+    expect(actuals[1]!.reps, 0);
+    expect(actuals[2]!.sided, isFalse);
+    final entry = buildRoutineLog(routineId: routine.id, templateName: routine.name,
+      day: DateTime(2021, 6, 7), targets: rows, actuals: actuals, skipped: {});
+    final decoded = LoggedSession.fromJson(jsonDecode(jsonEncode(entry.toJson())) as Map<String, dynamic>);
+    final sides = decoded.exercises.expand((e) => e.sets).where((s) => s.logTarget!.timedSide != null);
+    expect(sides.map((s) => s.logTarget!.timedSide), ['left', 'right', 'left', 'right']);
+    expect(sides.map((s) => s.sec), [20, 20, 20, 20]);
+  });
+
   test('timed, each-side, pair and blank actuals are validated', () {
     final routine = Routine('r', 'Power', ['rope', 'row', 'raise', 'unknown'], plan: {
       'rope': [const PlannedSet(sec: 180, weightKg: 0)],

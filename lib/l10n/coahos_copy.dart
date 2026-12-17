@@ -3,6 +3,11 @@ import 'app_localizations.dart';
 /// Structured workout copy. Untranslated locales deliberately fall back to English.
 /// Keep data keys (filters, snapshots and notation) independent of display language.
 enum CoahosCopy {
+  leftSideLabel,
+  rightSideLabel,
+  switchSides,
+  switchSidesHint,
+
   duplicateLog,
   duplicateLogHint,
   timeRemaining,
@@ -276,6 +281,10 @@ enum CoahosCopy {
 const coahosNotationExample = 'Name: Example\n[\n#Warmup\nRope jump: 3 min\n]\n(Squat <eq bar, plate 40kg> * 5) * 2';
 
 const _en = <CoahosCopy, String>{
+  CoahosCopy.leftSideLabel: 'Left side',
+  CoahosCopy.rightSideLabel: 'Right side',
+  CoahosCopy.switchSides: 'Switch sides',
+  CoahosCopy.switchSidesHint: 'Change position — the next side starts automatically.',
   CoahosCopy.duplicateLog: 'Duplicate log',
   CoahosCopy.duplicateLogHint: 'Review copied set values and confirm they match the new date. Recorded timing and section metrics are not copied.',
   CoahosCopy.timeRemaining: 'Time remaining',
@@ -547,6 +556,10 @@ const _en = <CoahosCopy, String>{
 };
 
 const _es = <CoahosCopy, String>{
+  CoahosCopy.leftSideLabel: 'Lado izquierdo',
+  CoahosCopy.rightSideLabel: 'Lado derecho',
+  CoahosCopy.switchSides: 'Cambiar de lado',
+  CoahosCopy.switchSidesHint: 'Cambia de posición; el otro lado comienza automáticamente.',
   CoahosCopy.duplicateLog: 'Duplicar registro',
   CoahosCopy.duplicateLogHint: 'Revisa y confirma los valores para la nueva fecha. No se copian los tiempos medidos ni las métricas de sección.',
   CoahosCopy.timeRemaining: 'Tiempo restante',
@@ -793,6 +806,10 @@ const _es = <CoahosCopy, String>{
 };
 
 const _de = <CoahosCopy, String>{
+  CoahosCopy.leftSideLabel: 'Linke Seite',
+  CoahosCopy.rightSideLabel: 'Rechte Seite',
+  CoahosCopy.switchSides: 'Seitenwechsel',
+  CoahosCopy.switchSidesHint: 'Position wechseln — die nächste Seite startet automatisch.',
   CoahosCopy.duplicateLog: 'Training kopieren',
   CoahosCopy.duplicateLogHint: 'Kopierte Satzwerte prüfen. Gemessene Zeiten und Abschnittsmetriken werden nicht kopiert.',
   CoahosCopy.timeRemaining: 'Verbleibende Zeit',
@@ -1039,6 +1056,10 @@ const _de = <CoahosCopy, String>{
 };
 
 const _fa = <CoahosCopy, String>{
+  CoahosCopy.leftSideLabel: 'طرف چپ',
+  CoahosCopy.rightSideLabel: 'طرف راست',
+  CoahosCopy.switchSides: 'تعویض طرف',
+  CoahosCopy.switchSidesHint: 'موقعیت را عوض کن؛ طرف بعدی خودکار شروع می‌شود.',
   CoahosCopy.duplicateLog: 'کپی لاگ',
   CoahosCopy.duplicateLogHint: 'مقادیر کپی‌شده را برای تاریخ جدید بررسی و تأیید کن. زمان‌سنجی و متریک‌های بخش‌ها کپی نمی‌شوند.',
   CoahosCopy.timeRemaining: 'زمان باقی‌مانده',

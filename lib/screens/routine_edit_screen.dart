@@ -1270,11 +1270,13 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
           final gc = sheet.gc;
           final routine = fit.routines.where((r) => r.id == _id).firstOrNull;
           if (routine == null || !routine.exerciseIds.contains(slot)) return const SizedBox.shrink();
-          final mode = fit.modeOf(ex.id);
+          final catalogMode = fit.modeOf(ex.id);
           final repsOnly = fit.isRepsOnly(ex.id);
           final repeat = fit.routineRepeat(routine, slot);
           final exerciseGroup = fit.routineExerciseGroupFor(routine, slot);
           final storedPlan = fit.hasPlan(routine, slot) ? fit.plannedSets(routine, slot) : null;
+          final mode = catalogMode.isEmpty && storedPlan?.any((p) => p.sec != null) == true
+              ? 'time' : catalogMode;
           final plan = exerciseGroup == null
               ? (storedPlan ?? List.generate(fit.routineSets(routine, slot), (_) => const PlannedSet()))
               : [
@@ -1385,7 +1387,7 @@ class _RoutineEditScreenState extends State<RoutineEditScreen> {
                       spacing: 7,
                       runSpacing: 7,
                       children: [
-                        if (mode.isEmpty) executionChip(t.eachSide, ExecutionMode.each),
+                        executionChip(t.eachSide, ExecutionMode.each),
                         executionChip(t.pairSetting, ExecutionMode.pair),
                       ],
                     ),

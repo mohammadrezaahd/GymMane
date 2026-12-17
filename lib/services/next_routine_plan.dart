@@ -85,7 +85,24 @@ class NextPlanDraft {
             target.timed == row.timed;
         }).toList()
           ..sort((a, b) => a.logTarget!.sequence.compareTo(b.logTarget!.sequence));
-        final actual = compatible.lastOrNull;
+        var actual = compatible.lastOrNull;
+        if (row.timed && row.plan.executionMode == ExecutionMode.each &&
+            compatible.any((set) => set.logTarget!.timedSide != null)) {
+          // A single shared per-side prescription can only be seeded from
+          // a completed pair, using the shorter confirmed side.
+          actual = null;
+          for (final right in compatible.reversed) {
+            final rt = right.logTarget!;
+            if (rt.timedSide != 'right') continue;
+            final left = compatible.where((set) =>
+              set.logTarget!.timedSide == 'left' &&
+              set.logTarget!.sequence == rt.sequence - 1 &&
+              set.logTarget!.round == rt.round).firstOrNull;
+            if (left == null) continue;
+            actual = (left.sec ?? 0) <= (right.sec ?? 0) ? left : right;
+            break;
+          }
+        }
         if (actual == null) continue;
         final before = previous[actual.logTarget!.sequence];
         // Editing notes or duration on a saved log must not undo the owner's

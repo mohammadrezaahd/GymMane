@@ -134,8 +134,8 @@ NotationMove _parseMove(String raw) {
   final title = match[1]!.trim();
   final target = int.parse(match[2]!);
   if (title.isEmpty || title.contains('*') || target <= 0) throw const FormatException('Enter a movement and a positive target');
-  if (timed != null && mode != ExecutionMode.normal) {
-    throw const FormatException('Each and pair are currently supported for repetition targets only');
+  if (timed != null && mode == ExecutionMode.pair) {
+    throw const FormatException('Pair is supported for repetition targets only');
   }
   return NotationMove(title, PlannedSet(
     reps: timed == null ? target : null,

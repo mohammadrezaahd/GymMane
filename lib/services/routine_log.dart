@@ -24,7 +24,10 @@ List<RoutineLogTarget> routineLogTargets(
     final mode = modeOf(id);
     // Explicit prescription wins; legacy automatic targets use catalog mode.
     final timed = plan.sec != null || (plan.reps == null && mode.isNotEmpty);
-    out.add(RoutineLogTarget(
+    final sides = timed && plan.executionMode == ExecutionMode.each
+      ? <String?>['left', 'right'] : <String?>[null];
+    for (final side in sides) {
+      out.add(RoutineLogTarget(
       sequence: out.length,
       slot: slot,
       exerciseId: id,
@@ -38,9 +41,11 @@ List<RoutineLogTarget> routineLogTargets(
       round: round,
       rounds: group?.rounds,
       timed: timed,
+      timedSide: side,
       cardio: mode == 'cardio',
       exerciseNote: routine.exerciseNotes[slot] ?? '',
-    ));
+      ));
+    }
   }
 
   for (final slot in routine.exerciseIds) {

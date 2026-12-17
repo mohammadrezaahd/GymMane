@@ -5,12 +5,12 @@ import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/services/active_routine.dart';
 
 RoutineLogTarget target(int i, String slot, {int? round, bool timed = false,
-  ExecutionMode mode = ExecutionMode.normal}) => RoutineLogTarget(
+  ExecutionMode mode = ExecutionMode.normal, String? side}) => RoutineLogTarget(
     sequence: i, slot: slot, exerciseId: slot, exerciseName: slot,
     primary: 'quads', setNumber: 1, section: 'Squat',
     groupId: round == null ? null : 'g', groupTitle: round == null ? null : 'Repeat group',
     round: round, rounds: round == null ? null : 2,
-    timed: timed,
+    timed: timed, timedSide: side,
     plan: PlannedSet(reps: timed ? null : 5, sec: timed ? 20 : null,
       weightKg: timed ? 0 : 40, executionMode: mode),
   );
@@ -31,6 +31,60 @@ void complete(ActiveRoutineRun run, int from, int to) {
 }
 
 void main() {
+  test('timed each-side sequence holds for 20s, changes position for 5s, then starts right', () {
+    var run = create([
+      target(0, 'copenhagen', timed: true, mode: ExecutionMode.each, side: 'left'),
+      target(1, 'copenhagen', timed: true, mode: ExecutionMode.each, side: 'right'),
+      target(2, 'row'),
+    ]);
+    run.start(start);
+    expect(run.endTimedIfDue(start + 19999), isFalse);
+    expect(run.endTimedIfDue(start + 20000), isTrue);
+    expect(run.confirmActual(at: start + 20000), isTrue);
+    expect(run.current!.timedSide, 'right');
+    expect(run.isSwitchingSides, isTrue);
+    expect(() => run.start(start + 20001), throwsStateError);
+    run = restore(run);
+    expect(run.startNextSideIfDue(start + 24999), isFalse);
+    expect(run.startNextSideIfDue(start + 25000), isTrue);
+    expect(run.phase, RoutineRunPhase.working);
+    expect(run.endTimedIfDue(start + 45000), isTrue);
+    expect(run.confirmActual(at: start + 45000), isTrue);
+    expect(run.phase, RoutineRunPhase.ready);
+    expect(run.isSwitchingSides, isFalse);
+    expect(run.current!.slot, 'row');
+    expect(run.actuals.values.map((s) => s.sec), [20, 20]);
+    expect(run.intervals[1].startMs - run.intervals[0].endMs, 5000);
+    run.finish(start + 45000);
+    final timing = run.timing!;
+    expect(timing.workMs, 40000);
+    expect(timing.restMs, 5000);
+    final restored = LoggedSession.fromJson(run.toSession().toJson());
+    expect(restored.exercises.first.sets.map((s) => s.logTarget!.timedSide), ['left', 'right']);
+  });
+
+  test('pause during side switch freezes its countdown and restores correctly', () {
+    var run = create([
+      target(0, 'hold', timed: true, mode: ExecutionMode.each, side: 'left'),
+      target(1, 'hold', timed: true, mode: ExecutionMode.each, side: 'right'),
+    ]);
+    run.start(start);
+    run.end(start + 20000);
+    expect(run.confirmActual(), isTrue);
+    run.pause(start + 22000);
+    run = restore(run);
+    expect(run.phaseElapsedMs(start + 30000), 2000);
+    expect(run.startNextSideIfDue(start + 30000), isFalse);
+    run.resume(start + 30000);
+    expect(run.startNextSideIfDue(start + 32999), isFalse);
+    expect(run.startNextSideIfDue(start + 33000), isTrue);
+    expect(run.endTimedIfDue(start + 53000), isTrue);
+    expect(run.confirmActual(), isTrue);
+    expect(run.timing!.pausedMs, 8000);
+    expect(run.timing!.restMs, 5000);
+    expect(run.timing!.workMs, 40000);
+  });
+
   test('pause during setup and movement survives restore without counting paused time', () {
     var run = create([target(0, 'hold', timed: true)]);
     run.pause(start + 1000);

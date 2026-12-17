@@ -20,7 +20,7 @@ String _planned(RoutineLogTarget target) {
     else t.coahosCopy(CoahosCopy.needsValues),
     if (p.weightKg != null) '${_number(p.weightKg!)} kg' else 'Load open',
     if (p.km != null) '${_number(p.km!)} km',
-    if (p.executionMode == ExecutionMode.each) 'Each side',
+    if (p.executionMode == ExecutionMode.each && target.timedSide == null) 'Each side',
     if (p.executionMode == ExecutionMode.pair) 'Pair',
     if (p.equipment?.isNotEmpty == true) p.equipment!,
   ].join(' · ');
@@ -42,6 +42,7 @@ String _location(RoutineLogTarget target) => [
   if (target.round != null) 'Round ${target.round}/${target.rounds}',
   if (target.plan.kind == SetKind.warmup) 'Warm-up',
   'Set ${target.setNumber}',
+  if (target.timedSide != null) t.coahosCopy(target.timedSide == 'left' ? CoahosCopy.leftSideLabel : CoahosCopy.rightSideLabel),
 ].join(' · ');
 
 Future<void> openRoutineLogEditor(BuildContext context, Routine routine, {DateTime? day}) async {
