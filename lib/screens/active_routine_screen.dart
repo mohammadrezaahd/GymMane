@@ -45,7 +45,18 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
     super.initState();
     _loadInputs();
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
-      _now.value = DateTime.now().millisecondsSinceEpoch;
+      final at = DateTime.now().millisecondsSinceEpoch;
+      _now.value = at;
+      final r = run;
+      if (!mounted || _saving || r == null) return;
+      try {
+        if (r.endTimedIfDue(at)) {
+          FocusScope.of(context).unfocus();
+          _confirmActual();
+        }
+      } on StateError catch (error) {
+        if (_error == null) setState(() => _error = error.message.toString());
+      }
     });
   }
 
@@ -246,6 +257,12 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
       final gc = context.gc;
       final working = r.phase == RoutineRunPhase.working;
       final complete = r.phase == RoutineRunPhase.finished;
+      final seconds = r.current?.timed == true ? (r.current?.plan.sec ?? 0) : 0;
+      final countdown = working && seconds > 0;
+      final elapsed = r.phaseElapsedMs(at);
+      final displayed = countdown
+        ? ((seconds * 1000 - elapsed).clamp(0, seconds * 1000) + 999) ~/ 1000 * 1000
+        : complete ? r.elapsedMs(at) : elapsed;
       final rest = r.intervals.isNotEmpty || r.phase == RoutineRunPhase.review;
       final label = r.isPaused ? t.coahosCopy(CoahosCopy.workoutPaused) : complete ? t.coahosCopy(CoahosCopy.workoutComplete) : working ? t.inProgress : rest ? t.rest : t.coahosCopy(CoahosCopy.ready);
       final color = r.isPaused ? gc.warn : complete || working ? gc.sage : rest ? gc.accent : gc.textSecondary;
@@ -267,11 +284,11 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
           )),
         ]),
         const SizedBox(height: 8),
-        Text(_duration(complete ? r.elapsedMs(at) : r.phaseElapsedMs(at)),
+        Text(_duration(displayed),
           style: TextStyle(color: gc.text, fontSize: 58, height: 1.1, letterSpacing: -2,
             fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
         const SizedBox(height: 6),
-        Text(complete ? t.coahosCopy(CoahosCopy.totalWorkoutTime) : working ? t.coahosCopy(CoahosCopy.movementTime) : rest ? t.coahosCopy(CoahosCopy.sinceTheLastMovementEnded) : t.coahosCopy(CoahosCopy.workoutStartedGetReady),
+        Text(complete ? t.coahosCopy(CoahosCopy.totalWorkoutTime) : working ? t.coahosCopy(countdown ? CoahosCopy.timeRemaining : CoahosCopy.movementTime) : rest ? t.coahosCopy(CoahosCopy.sinceTheLastMovementEnded) : t.coahosCopy(CoahosCopy.workoutStartedGetReady),
           style: TextStyle(color: gc.textSecondary, fontSize: 12)),
       ]), fill: working ? gc.sageSoft : gc.bgRaised, border: working ? gc.sage.withValues(alpha: .55) : gc.border);
     },
@@ -554,9 +571,6 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
               if (review && !r.isPaused) Text(t.coahosCopy(CoahosCopy.movementEndedRestIsRunningWhileYouConfirm),
                 style: TextStyle(color: gc.textSecondary, fontSize: 12)),
               Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
-                if (r.canPrevious)
-                  OutlinedButton.icon(onPressed: _saving ? null : () => _previous(r),
-                    icon: const Icon(Icons.skip_previous), label: Text(t.coahosCopy(CoahosCopy.previousSet))),
                 if (review && !r.isPaused)
                   OutlinedButton.icon(onPressed: () => _retry(r),
                     icon: const Icon(Icons.replay), label: Text(t.coahosCopy(CoahosCopy.retrySet))),
@@ -564,6 +578,16 @@ class _ActiveRoutineScreenState extends State<ActiveRoutineScreen> {
                   TextButton.icon(onPressed: _saving ? null : () => _saveFinished(r, editNext: true),
                     icon: const Icon(Icons.tune), label: Text(t.coahosCopy(CoahosCopy.editNextWorkout))),
               ]),
+              if (r.canPrevious) ...[
+                SizedBox(height: 52, child: OutlinedButton.icon(
+                  key: const ValueKey('workout-previous-set'),
+                  onPressed: _saving ? null : () => _previous(r),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 23),
+                  label: Text(t.coahosCopy(CoahosCopy.previousSet),
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                )),
+                const SizedBox(height: 8),
+              ],
               SizedBox(height: 58, child: FilledButton.icon(
                 onPressed: _saving || r.isPaused || done && r.completed == 0 ? null : _mainAction,
                 icon: Icon(r.isPaused ? Icons.pause_rounded : done ? Icons.save_outlined : working ? Icons.stop_rounded : review ? Icons.check : Icons.play_arrow_rounded, size: 26),

@@ -6,6 +6,8 @@ import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/screens/active_routine_screen.dart';
 import 'package:gymmane/screens/routine_log_screen.dart';
 import 'package:gymmane/services/local_store.dart';
+import 'package:gymmane/services/active_routine.dart';
+import 'package:gymmane/services/routine_log.dart';
 import 'package:gymmane/state/fit_state.dart';
 import 'package:gymmane/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -29,6 +31,80 @@ void main() {
     ]);
     return fit.routineById(id)!;
   }
+
+  test('timed target ends at prescribed active duration, excluding pauses', () {
+    const target = RoutineLogTarget(sequence: 0, slot: 'timed', exerciseId: 'timed',
+      exerciseName: 'Timed', primary: 'abdomen', setNumber: 1,
+      plan: PlannedSet(sec: 5, weightKg: 0), timed: true);
+    const next = RoutineLogTarget(sequence: 1, slot: 'reps', exerciseId: 'reps',
+      exerciseName: 'Reps', primary: 'abdomen', setNumber: 1,
+      plan: PlannedSet(reps: 8, weightKg: 0));
+    final run = ActiveRoutineRun(routineId: 'r', templateName: 'Test',
+      day: DateTime(2021, 6, 7), startMs: 1000, targets: [target, next]);
+    run.start(1000);
+    run.pause(3000);
+    expect(run.endTimedIfDue(9000), isFalse);
+    run.resume(9000);
+    expect(run.endTimedIfDue(11999), isFalse);
+    expect(run.endTimedIfDue(13000), isTrue);
+    expect(run.confirmActual(), isTrue);
+    expect(run.actuals[0]!.sec, 5);
+    expect(run.phase, RoutineRunPhase.ready);
+    expect(run.index, 1);
+    expect(run.endTimedIfDue(14000), isFalse);
+    run.start(14000);
+    expect(run.endTimedIfDue(30000), isFalse);
+  });
+
+  test('timed target with missing load requires review, not invented actuals', () {
+    const target = RoutineLogTarget(sequence: 0, slot: 'timed', exerciseId: 'timed',
+      exerciseName: 'Timed', primary: 'abdomen', setNumber: 1,
+      plan: PlannedSet(sec: 2), timed: true);
+    final run = ActiveRoutineRun(routineId: 'r', templateName: 'Test',
+      day: DateTime(2021, 6, 7), startMs: 1000, targets: [target]);
+    run.start(1000);
+    expect(run.endTimedIfDue(4000), isTrue);
+    expect(run.confirmActual(), isFalse);
+    expect(run.phase, RoutineRunPhase.review);
+    expect(run.actuals, isEmpty);
+    run.weight = '0';
+    expect(run.confirmActual(), isTrue);
+    expect(run.phase, RoutineRunPhase.finished);
+    expect(run.actuals[0]!.sec, 2);
+  });
+
+  testWidgets('duplicate log creates a new editable date-only record', (tester) async {
+    final routine = makeRoutine();
+    final targets = routineLogTargets(routine, exerciseById: fit.exerciseById,
+      modeOf: fit.modeOf, setCount: (slot) => fit.routineSets(routine, slot));
+    final original = buildRoutineLog(routineId: routine.id, templateName: routine.name,
+      day: DateTime(2021, 6, 7), targets: targets,
+      actuals: prefillRoutineLog(targets), skipped: {});
+    expect(fit.saveStructuredWorkout(original), isTrue);
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.dark,
+      home: Scaffold(body: StructuredWorkoutView(session: original))));
+    final button = find.byKey(const ValueKey('duplicate-log-detail'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.text(t.coahosCopy(CoahosCopy.duplicateLog)), findsWidgets);
+    expect(fit.sessions, hasLength(1));
+    await tester.tap(find.byKey(const ValueKey('routine-log-save')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('routine-log-confirm')));
+    await tester.pumpAndSettle();
+    expect(fit.sessions, hasLength(2));
+    expect(fit.sessions.first, same(original));
+    expect(fit.sessions.last.day, DateUtils.dateOnly(DateTime.now()));
+    expect(fit.sessions.last.routineLog!.timing, isNull);
+    expect(fit.sessions.last.exercises.single.sets.map((set) => set.weight), [20, 30]);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('a historical log is filled, editable, and saves without a next-workout page', (tester) async {
     final routine = makeRoutine();

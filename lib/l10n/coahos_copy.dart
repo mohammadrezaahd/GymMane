@@ -3,6 +3,9 @@ import 'app_localizations.dart';
 /// Structured workout copy. Untranslated locales deliberately fall back to English.
 /// Keep data keys (filters, snapshots and notation) independent of display language.
 enum CoahosCopy {
+  duplicateLog,
+  duplicateLogHint,
+  timeRemaining,
   sectionMetrics,
   sectionAvgBpm,
   sectionMaxBpm,
@@ -273,6 +276,9 @@ enum CoahosCopy {
 const coahosNotationExample = 'Name: Example\n[\n#Warmup\nRope jump: 3 min\n]\n(Squat <eq bar, plate 40kg> * 5) * 2';
 
 const _en = <CoahosCopy, String>{
+  CoahosCopy.duplicateLog: 'Duplicate log',
+  CoahosCopy.duplicateLogHint: 'Review copied set values and confirm they match the new date. Recorded timing and section metrics are not copied.',
+  CoahosCopy.timeRemaining: 'Time remaining',
   CoahosCopy.sectionMetrics: 'Section metrics (optional)',
   CoahosCopy.sectionAvgBpm: 'Avg BPM',
   CoahosCopy.sectionMaxBpm: 'Max BPM',
@@ -541,6 +547,9 @@ const _en = <CoahosCopy, String>{
 };
 
 const _es = <CoahosCopy, String>{
+  CoahosCopy.duplicateLog: 'Duplicar registro',
+  CoahosCopy.duplicateLogHint: 'Revisa y confirma los valores para la nueva fecha. No se copian los tiempos medidos ni las métricas de sección.',
+  CoahosCopy.timeRemaining: 'Tiempo restante',
   CoahosCopy.sectionMetrics: 'Métricas de sección (opcional)',
   CoahosCopy.sectionAvgBpm: 'FC media (lpm)',
   CoahosCopy.sectionMaxBpm: 'FC máx. (lpm)',
@@ -784,6 +793,9 @@ const _es = <CoahosCopy, String>{
 };
 
 const _de = <CoahosCopy, String>{
+  CoahosCopy.duplicateLog: 'Training kopieren',
+  CoahosCopy.duplicateLogHint: 'Kopierte Satzwerte prüfen. Gemessene Zeiten und Abschnittsmetriken werden nicht kopiert.',
+  CoahosCopy.timeRemaining: 'Verbleibende Zeit',
   CoahosCopy.sectionMetrics: 'Abschnittswerte (optional)',
   CoahosCopy.sectionAvgBpm: 'Ø HF (bpm)',
   CoahosCopy.sectionMaxBpm: 'Max. HF (bpm)',
@@ -1027,6 +1039,9 @@ const _de = <CoahosCopy, String>{
 };
 
 const _fa = <CoahosCopy, String>{
+  CoahosCopy.duplicateLog: 'کپی لاگ',
+  CoahosCopy.duplicateLogHint: 'مقادیر کپی‌شده را برای تاریخ جدید بررسی و تأیید کن. زمان‌سنجی و متریک‌های بخش‌ها کپی نمی‌شوند.',
+  CoahosCopy.timeRemaining: 'زمان باقی‌مانده',
   CoahosCopy.sectionMetrics: 'اطلاعات بخش (اختیاری)',
   CoahosCopy.sectionAvgBpm: 'میانگین BPM',
   CoahosCopy.sectionMaxBpm: 'بیشترین BPM',

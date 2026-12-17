@@ -128,6 +128,27 @@ class ActiveRoutineRun {
     pendingEndMs = _checked(at);
   }
 
+  /// Automatically stop a prescribed timed movement once its active duration
+  /// has elapsed. Pauses do not count; a late UI tick must not inflate the
+  /// recorded movement time. An open-duration or rep-based set stays manual.
+  bool endTimedIfDue(int at) {
+    final target = current;
+    final seconds = target?.plan.sec;
+    if (isPaused || phase != RoutineRunPhase.working ||
+        target?.timed != true || seconds == null || seconds <= 0 ||
+        phaseElapsedMs(at) < seconds * 1000) return false;
+    _checked(at);
+    final start = activeStartMs!;
+    var deadline = start + seconds * 1000;
+    for (final pause in pauses) {
+      if (pause.endMs <= start) continue;
+      if (pause.startMs >= deadline) break;
+      deadline += pause.endMs - (pause.startMs < start ? start : pause.startMs);
+    }
+    pendingEndMs = deadline;
+    return true;
+  }
+
   LoggedSet? get proposedActual {
     final target = current;
     final start = activeStartMs;

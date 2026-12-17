@@ -88,6 +88,25 @@ Future<void> _editSavedLog(BuildContext context, LoggedSession session) async {
   if (result != null && context.mounted) fit.openWorkout(result);
 }
 
+// Copy historical targets and actuals into a new editable date-only draft.
+bool _canDuplicate(LoggedSession session) => session.routineLog != null &&
+    session.routineId != null && fit.routineById(session.routineId!) != null;
+
+Future<void> _duplicateSavedLog(BuildContext context, LoggedSession session) async {
+  if (!_canDuplicate(session)) return;
+  final today = DateUtils.dateOnly(DateTime.now());
+  final day = await showDatePicker(context: context, initialDate: today,
+    firstDate: DateTime(1900), lastDate: today);
+  if (day == null || !context.mounted) return;
+  final result = await Navigator.of(context).push<LoggedSession>(MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (_) => _LogEditor(routineId: session.routineId!,
+      templateName: session.routineLog!.templateName,
+      targets: _savedTargets(session), day: day, copyFrom: session),
+  ));
+  if (result != null && context.mounted) fit.openWorkout(result);
+}
+
 Future<bool> _confirm(BuildContext context, String title, String detail, String action) async =>
     await showDialog<bool>(
       context: context,
@@ -271,7 +290,14 @@ class _WorkoutLogsScreenState extends State<WorkoutLogsScreen> {
                           style: TextStyle(fontSize: 12, color: gc.textSecondary)),
                       ],
                     ])),
-                    const Icon(Icons.chevron_right, size: 20),
+                    if (_canDuplicate(session))
+                      IconButton(
+                        key: ValueKey('duplicate-log-${session.date.toIso8601String()}'),
+                        tooltip: t.coahosCopy(CoahosCopy.duplicateLog),
+                        onPressed: () => _duplicateSavedLog(context, session),
+                        icon: const Icon(Icons.copy_rounded),
+                      )
+                    else const Icon(Icons.chevron_right, size: 20),
                   ]),
                 ),
               )));
@@ -433,28 +459,30 @@ class _SectionMetricsSummary extends StatelessWidget {
 
 class _LogEditor extends StatefulWidget {
   const _LogEditor({required this.routineId, required this.templateName, required this.targets,
-    required this.day, this.original});
+    required this.day, this.original, this.copyFrom});
   final String routineId, templateName;
   final List<RoutineLogTarget> targets;
   final DateTime day;
-  final LoggedSession? original;
+  final LoggedSession? original, copyFrom;
   @override
   State<_LogEditor> createState() => _LogEditorState();
 }
 
 class _LogEditorState extends State<_LogEditor> {
   late DateTime _day = DateTime(widget.day.year, widget.day.month, widget.day.day);
-  late final Map<int, LoggedSet> _actuals = widget.original == null
-      ? prefillRoutineLog(widget.targets) : _savedActuals(widget.original!);
+  LoggedSession? get _source => widget.original ?? widget.copyFrom;
+  late final Map<int, LoggedSet> _actuals = _source == null
+      ? prefillRoutineLog(widget.targets) : _savedActuals(_source!);
   String get _readyLabel => widget.original == null
       ? t.coahosCopy(CoahosCopy.readyToSave) : _filterLabel('Completed');
   late final Set<int> _skipped = {
-    for (final m in widget.original?.routineLog?.missed ?? const <RoutineLogMiss>[])
+    for (final m in _source?.routineLog?.missed ?? const <RoutineLogMiss>[])
       if (m.skipped) m.target.sequence,
   };
   late final TextEditingController _minutes = TextEditingController(
-    text: (widget.original?.durationSec ?? 0) > 0 ? '${widget.original!.durationSec ~/ 60}' : '');
-  late final TextEditingController _note = TextEditingController(text: widget.original?.routineLog?.note ?? '');
+    text: (_source?.durationSec ?? 0) > 0 && (widget.copyFrom == null ||
+      _source?.routineLog?.timing == null) ? '${_source!.durationSec ~/ 60}' : '');
+  late final TextEditingController _note = TextEditingController(text: _source?.routineLog?.note ?? '');
   late final _sections = routineLogSections(widget.targets);
   late final Set<int> _expanded = {if (_sections.length == 1) _sections.first.startSequence};
   late final Map<int, _SectionMetricDraft> _metrics = {
@@ -664,7 +692,7 @@ class _LogEditorState extends State<_LogEditor> {
       child: Scaffold(
         backgroundColor: gc.bg,
         appBar: AppBar(
-          title: Text(widget.original == null ? 'Log workout' : t.coahosCopy(CoahosCopy.editWorkoutLog), style: const TextStyle(fontWeight: FontWeight.w800)),
+          title: Text(widget.copyFrom != null ? t.coahosCopy(CoahosCopy.duplicateLog) : widget.original == null ? 'Log workout' : t.coahosCopy(CoahosCopy.editWorkoutLog), style: const TextStyle(fontWeight: FontWeight.w800)),
           leading: IconButton(tooltip: 'Close', onPressed: _close, icon: const Icon(Icons.close)),
           actions: [TextButton(onPressed: _saving ? null : _save, child: Text(t.coahosCopy(CoahosCopy.saveLog))), const SizedBox(width: 10)],
         ),
@@ -679,7 +707,7 @@ class _LogEditorState extends State<_LogEditor> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text(widget.templateName, style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: gc.text)),
                     const SizedBox(height: 4),
-                    Text(t.coahosCopy(widget.original == null
+                    Text(t.coahosCopy(widget.copyFrom != null ? CoahosCopy.duplicateLogHint : widget.original == null
                       ? CoahosCopy.quickLogHint : CoahosCopy.editLogHint), style: TextStyle(color: gc.textSecondary)),
                     const SizedBox(height: 16),
                     _Panel(child: Padding(
@@ -969,6 +997,13 @@ class _StructuredWorkoutViewState extends State<StructuredWorkoutView> {
               Text(fit.sessionHeading(session), style: TextStyle(fontSize: 29, fontWeight: FontWeight.w800, color: gc.text)),
               const SizedBox(height: 5),
               Text(_date(context, details.day), style: TextStyle(color: gc.textSecondary)),
+              if (_canDuplicate(session)) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(key: const ValueKey('duplicate-log-detail'),
+                  onPressed: () => _duplicateSavedLog(context, session),
+                  icon: const Icon(Icons.copy_rounded),
+                  label: Text(t.coahosCopy(CoahosCopy.duplicateLog))),
+              ],
               const SizedBox(height: 18),
               _StatStrip(values: [
                 ('Completed sets', '${actuals.length}/${targets.length}'),
